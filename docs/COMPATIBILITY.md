@@ -1,7 +1,7 @@
 # 兼容性与升级指南
 
-> 适用版本：dsh-fresh-start `1.8.1`。
-> 当前基线：dsh `0.2.2-rc.1`（0.2.x 线，含后续预发布）。
+> 适用版本：dsh-fresh-start `1.8.2`。
+> 当前基线：dsh `0.2.2-rc.5`（0.2.x 线，含后续预发布）。
 > 实现细节见 [ARCHITECTURE.md](ARCHITECTURE.md)；用户安装与使用见 [README](../README.md)。
 
 ## 目录
@@ -26,6 +26,7 @@
 
 | 插件版本 | 日期 | dsh 基线 | 性质 |
 |---|---|---|---|
+| 1.8.2 | 2026-11-19 | 0.2.2-rc.5 | 规范迁移到 `dsh-doc`；核对 rc.2–rc.5 接口；文档补充归档 worktree 清理与 locale 描述；代码零改动 |
 | 1.8.1 | 2026-11-09 | 0.2.2-rc.1 | 修复 issue #1：总结失败不再归档；Compact-First 改用 `ctx.get`；命令声明 `input`；seed 补 `stream`/`request/header`/`request/context`；client 改用 `uiWorkspace.openSession` |
 | 1.8.0 | 2026-11-06 | 0.2.2-rc.1 | 规范更新适配（配置持久化、sentence case、cordis 4.1.0）；代码零改动 |
 | 1.7.2 | 2026-10-24 | 0.2.1-rc.3 | 链路复核；规范与 rc.2 字节相同；代码零改动 |
@@ -69,7 +70,7 @@ else
 
 - **`engines.dsh` 优先且排他**：只要声明了它，`peerDependencies` 就完全不参与门禁判定。
 - **无 `engines.dsh` 时逐个检查 peer**：只检查包名以 `@deepseek-ai/dsh` 或 `@deepseek-ai/dsh-` 开头的依赖；`@deepseek-ai/cordis` 不带 `dsh-` 前缀，不参与校验。
-- **预发布参与比较**：门禁使用 `includePrerelease: true`，所以 `^0.2.2-rc.1` 能接受 `0.2.3-rc.1` 这类后续 0.2.x 预发布。
+- **预发布参与比较**：门禁使用 `includePrerelease: true`，所以 `^0.2.2-rc.5` 能接受 `0.2.3-rc.1` 这类后续 0.2.x 预发布。
 - **任一 peer 不满足即整体跳过**：不是逐个包降级，而是整个插件不加载。
 
 ### 3.2 本插件的声明
@@ -77,7 +78,7 @@ else
 ```json
 "engines": {
   "node": ">=22",
-  "dsh": "^0.2.2-rc.1"
+  "dsh": "^0.2.2-rc.5"
 }
 ```
 
@@ -85,8 +86,8 @@ else
 
 ```json
 "@deepseek-ai/cordis": "^4.1.0",
-"@deepseek-ai/dsh-agent-preset-registry": "^0.2.2-rc.1",
-"@deepseek-ai/dsh-llm": "^0.2.2-rc.1"
+"@deepseek-ai/dsh-agent-preset-registry": "^0.2.2-rc.5",
+"@deepseek-ai/dsh-llm": "^0.2.2-rc.5"
 ```
 
 peer 的作用是让包管理器解析运行时依赖；门禁只看 `engines.dsh`。
@@ -158,7 +159,7 @@ peer 的作用是让包管理器解析运行时依赖；门禁只看 `engines.ds
 lib/  cordis.patch.yml  locale/*.json  icon.svg  README.md  LICENSE  CHANGELOG.md
 ```
 
-`npm pack --dry-run` 当前实测为 10 个文件、约 31 kB 压缩包 / 83 kB 解压后（1.8.0 发布时为 27.7 kB / 75.0 kB）。`tests/`、`docs/`、`node_modules/` 不会进入安装包。
+`npm pack --dry-run` 当前实测为 10 个文件、约 32 kB 压缩包 / 87 kB 解压后（1.8.0 发布时为 27.7 kB / 75.0 kB）。`tests/`、`docs/`、`node_modules/` 不会进入安装包。
 
 ## 5. 安装与发布机制
 
@@ -169,7 +170,7 @@ dsh 0.2.1 起，`dsh plugin add <pkg>` 受 pnpm `minimumReleaseAge` 约束，默
 处理方式：使用精确版本。
 
 ```sh
-dsh plugin --profile web add dsh-fresh-start@1.8.1
+dsh plugin --profile web add dsh-fresh-start@1.8.2
 ```
 
 插件管理器会把该版本写入 profile 的 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`。这是预期行为，不是插件缺陷。
@@ -199,7 +200,7 @@ dsh 0.2.0 起，`dsh plugin add` 会自动把包加入 profile 的 `dsh.profile.
    - 逐条筛出与插件相关的变更：插件管理、插件规范、client 交付、会话/压缩/命令 API。
 
 3. **核对官方规范**
-   - 对比 dsh 内置 `cordis-plugin-development` skill 的文件大小与内容，尤其 `host-plugin.md`；
+   - 对比 dsh 内置 `dsh-doc` skill 的文件内容（旧名 `cordis-plugin-development`，rc.5 起合并），尤其 `references/host-plugin.md`、`references/plugin-details.md`、`references/configuration.md`；
    - 关注新增章节（例如 0.2.2 的「Persist your own configuration」）与 display checklist 变化。
 
 4. **核对机制链**
@@ -241,6 +242,7 @@ dsh 0.2.0 起，`dsh plugin add` 会自动把包加入 profile 的 `dsh.profile.
 | `/fresh <preset>` 参数被忽略 | 旧版命令未声明 `input`，客户端菜单选择丢弃参数 | 升级到 1.8.1+；确认 `command/run` 的 `args` 非空 |
 | 新会话已创建但未自动跳转 | client 未加载；或 client 仍调用旧 `sessions.open`（0.2.2 已改为 `uiWorkspace.openSession`）；或会话列表尚未同步 | 升级到 1.8.1+；确认 Plugins 页 client 已启用；等待列表刷新或手动打开 |
 | seed 会话重启后「历史加载失败」或停在「载入历史」 | seed 缺 `request/header` / `request/context`，或 `assistant/message` 缺 `stream` | 升级到 1.8.1+；该版本补齐三类事件 |
+| `/fresh` 归档后工作树被删除 | dsh 0.2.2 起归档默认清理满足条件的 clean worktree（保留 branch/commit） | 在 **Plugins → worktree** 开启 `retainOnArchive`，或在归档前 `git worktree lock` 目标工作树 |
 | `/fresh` 报 `session log lacks request/context` | 旧会话日志没有模型路由元数据（极旧 seed 会话） | 旧会话保留；在新会话中重新执行 `/fresh`，或先正常发起一轮请求 |
 | 出现两个 `/fresh` | 手工 patch 与 bundle 安装重复 | 删除 profile `cordis.patch.yml` 中的手工挂载行 |
 | `npm publish` 403 | 2FA 限制 | 使用 bypass-2FA token 或 OTP |
@@ -249,10 +251,10 @@ dsh 0.2.0 起，`dsh plugin add` 会自动把包加入 profile 的 `dsh.profile.
 
 ## 8. 历史验证结论
 
-### 8.1 dsh 0.2.2-rc.1（插件 1.8.0–1.8.1）
+### 8.1 dsh 0.2.2-rc.1–rc.5（插件 1.8.0–1.8.2）
 
 - 发布说明中的插件相关变化：插件管理支持更新第三方插件包、热更新失败自动恢复旧版本、插件管理页富文本详情、会话列表支持插件图标。
-- 官方规范 `cordis-plugin-development` 实质性更新：`host-plugin.md` 5300 → 6883 字节。
+- 官方规范 `cordis-plugin-development` 实质性更新：`host-plugin.md` 5300 → 6883 字节（rc.5 起该 skill 合并为 `dsh-doc`，旧路径不再存在）。
   - 新增「Persist your own configuration」：插件不得读写 profile 的 `cordis.patch.yml`，须经 `configEditor`（`ctx.fiber.entry` + `ctx.get('configEditor').edit()`）修改自身配置；密钥使用 `ctx.credentials`。
   - display checklist 新增英文标题 sentence case 要求。
   - 模板中的 `locale` 由单文件改为目录形式。
@@ -268,6 +270,13 @@ dsh 0.2.0 起，`dsh plugin add` 会自动把包加入 profile 的 `dsh.profile.
   - 服务重启后：新标签页正常加载 seed 会话历史，模型继承正确；
   - 故障注入总结失败：`summarization failed (...); old session kept (not archived)`，无新会话、旧会话仍可打开。
 - 本插件不读写 profile 配置、不声明 `Config`，符合「Persist your own configuration」规范。
+- **rc.2–rc.5 的插件相关变化**：
+  - `dsh-doc` 取代 `cordis-plugin-development` 等 Creator skills；`host-plugin.md` 由 6883 字节变为 6489 字节，新增可选 `meta.detail` / `docs/DETAIL.md` 与 `plugin-details.md` 说明。本插件不使用 `meta.detail`，使用 README fallback；`locale` 描述已补充用法与关键限制。
+  - `Session.append` 新增数组批量重载：本插件不包装或替换 `append`，无影响。
+  - 归档会话新增 worktree 清理：worktree 服务监听 `workspace/session-archived`，默认删除满足条件的 clean worktree（保留 branch/commit），`retainOnArchive` 为全局开关。`/fresh` 的归档遵循该策略，已在 README/ARCHITECTURE 记录。
+  - 插件管理的 `BundleInfo.updatable` 由 `BundleInfo.update` 取代：本插件不消费插件管理 API，无影响。
+  - rc.3/rc.4/rc.5 主要是模型响应、搜索与 UI 修复；`uiWorkspace.openSession`、`sessions.refresh`、seed 的 `stream`/`request/header`/`request/context` 校验保持不变。
+- **1.8.2 真机验证（rc.5）**：门禁零跳过、`[fresh-start] installed`、client 组合脚本包含插件、Compact-First 实际调用到引擎；真实模型额度耗尽时返回 `summarization failed (Insufficient Balance ...); old session kept (not archived)`，未归档旧会话。另用仅限测试的摘要桩补测 seed 创建、归档、自动跳转与重启后历史加载，均通过；成功路径的实际模型调用因该隔离账号额度耗尽未重复。
 
 ### 8.2 dsh 0.2.1 线（插件 1.7.0–1.7.2）
 

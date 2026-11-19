@@ -1,6 +1,6 @@
 # 架构与实现
 
-> 适用版本：dsh-fresh-start `1.8.1`，dsh `0.2.2-rc.1`。
+> 适用版本：dsh-fresh-start `1.8.2`，dsh `0.2.2-rc.5`。
 > 本文描述内部实现与设计取舍；安装、使用与排障见 [README](../README.md)，版本兼容性见 [COMPATIBILITY.md](COMPATIBILITY.md)。
 
 ## 目录
@@ -218,6 +218,7 @@ await ctx.workspaceRegistry.archiveSession(oldId)
 - 服务或方法不存在 → `archive skipped (workspaceRegistry service unavailable)`；
 - 抛错 → `archive FAILED (<message>)`；新会话已经存在，`kind` 仍为 `success`；
 - 归档前再次检查 `signal.aborted`：若已取消，保住老会话，返回 `cancelled before archive (new session … started, old session still live)`，`kind` 为 `error`。
+- 归档成功后，宿主还会广播 `workspace/session-archived` 并执行后续策略；dsh 0.2.2 起 worktree 服务默认会清理满足条件的 clean worktree（保留 branch/commit），可通过其 `retainOnArchive` 配置全局保留。该行为不由本插件控制。
 
 ### 3.8 结果拼装
 
@@ -365,7 +366,7 @@ host                                   client
 | `ctx.get('compaction')` | cordis + `dsh-compaction-basic` | 可选读取全局压缩服务 | 读取失败/缺失时回退 `serviceFor` |
 | `globalEngine.compactNow(agent, signal, commandId)` | `dsh-compaction-basic` | Compact-First | 捕获为 note，不阻断 |
 | `ctx.agents.create(options)` | `dsh-agent` | 创建 seeded 会话 | `new session FAILED`，不归档 |
-| `ctx.workspaceRegistry.archiveSession(id)` | `dsh-workspace` | 归档老会话 | 记录失败，新会话保留 |
+| `ctx.workspaceRegistry.archiveSession(id)` | `dsh-workspace` | 归档老会话 | 记录失败，新会话保留；后续 worktree 清理由宿主策略决定 |
 | `ctx.workspaceRegistry.resolveByPath(cwd)` | `dsh-workspace` | 解析 workspace | 记录日志 |
 | `workspace.attachSession(id)` | `dsh-workspace` | 新会话归属 | 记录日志 |
 | `session.requestHeader()` | `dsh-session` | 取 `config` / `system` | 异常 → 结构化错误 |
@@ -389,6 +390,7 @@ host                                   client
 | 用 `parentSession` 标记关联 | 服务端维护映射表 | 不引入额外状态，归档与创建可独立重试，client 只读会话数据即可关联 |
 | 先创建新会话、后归档老会话 | 先归档再创建 | 创建失败时老会话仍可用；避免「两个都丢」的最坏情况 |
 | 只有摘要和新会话都成功才归档 | 任何情况下都归档以释放内存 | 归档不可逆；没有摘要就归档等于永久丢弃上下文，且命令不应报告成功 |
+| 归档后的 worktree 清理交给宿主策略 | 插件自行阻止或执行清理 | 0.2.2 的 worktree 服务统一监听归档事件；`retainOnArchive` 是全局配置，插件不应绕过 |
 | 可选服务用 `ctx.get('compaction')` 读取 | 写进 `inject` / 直接读 `ctx.compaction` | 写进 inject 会让无压缩引擎的 profile 停用插件；直接读未注入属性会被 cordis 拒绝 |
 | 命令声明 `input.hint` | 不声明 input | dsh 客户端只对声明 input 的命令保留参数，否则菜单选择会丢弃 `/fresh <preset>` 的参数 |
 | host 侧显式 attach workspace | 依赖 `agents.create` 自动归属 | host API 不像 client RPC 那样自动 attach，不归属会导致侧栏找不到新会话 |

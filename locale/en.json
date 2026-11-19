@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Fresh Start",
-    "description": "Summarize the current conversation, start a new one seeded with the summary, and archive the old one — relieving memory pressure and lag in very large sessions."
+    "description": "Adds the /fresh command: summarizes the current conversation, starts a new session seeded with the summary, and archives the old one. Use /fresh <preset> to choose the new session's preset; the old session is archived only after summary and creation succeed."
   }
 }

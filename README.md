@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/dsh-fresh-start.svg)](https://www.npmjs.com/package/dsh-fresh-start)
 [![npm monthly downloads](https://img.shields.io/npm/dm/dsh-fresh-start.svg?label=monthly%20downloads)](https://www.npmjs.com/package/dsh-fresh-start)
 [![npm total downloads](https://img.shields.io/npm/dt/dsh-fresh-start.svg?label=total%20downloads)](https://www.npmjs.com/package/dsh-fresh-start)
-[![dsh](https://img.shields.io/badge/dsh-0.2.2--rc.1-green)]()
+[![dsh](https://img.shields.io/badge/dsh-0.2.2--rc.5-green)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 DSH（DeepSeek Harness）的 `/fresh` 命令：**总结当前会话 → 开启继承摘要的新会话（自动跳转）→ 归档老会话**。
@@ -37,7 +37,7 @@ DSH 会把一条会话的完整事件树保留在内存中。会话越大：
 
 ## 安装
 
-要求：**Node.js ≥ 22**，**dsh `0.2.2-rc.1` 及以上（0.2.x 线）**。下文以 `web` profile 为例，请按实际 profile 名替换。
+要求：**Node.js ≥ 22**，**dsh `0.2.2-rc.5` 及以上（0.2.x 线）**。下文以 `web` profile 为例，请按实际 profile 名替换。
 
 ### 从 npm 安装（推荐）
 
@@ -60,7 +60,7 @@ dsh plugin --profile web update dsh-fresh-start
 > **npm 新版本冷却**：dsh 0.2.1 起，`dsh plugin add` 受 pnpm `minimumReleaseAge` 约束，默认不会选中刚发布的版本。需要立即安装某个版本时用精确版本号：
 >
 > ```sh
-> dsh plugin --profile web add dsh-fresh-start@1.8.1
+> dsh plugin --profile web add dsh-fresh-start@1.8.2
 > ```
 >
 > 插件管理器会把该版本写入 profile 的 `minimumReleaseAgeExclude`，这是预期行为。
@@ -175,6 +175,8 @@ result = await engine.compactNow(agent, signal, commandId)
 
 只有新会话创建成功后才归档。`ctx.workspaceRegistry.archiveSession(oldId)` 归档老会话，释放 live 事件树内存。归档失败只会记录在返回文本中，不会影响已经创建的新会话。
 
+> dsh 0.2.2 起，归档会话会触发宿主的工作树清理：默认删除满足条件的 clean worktree，保留 branch 与 commit；需要保留工作树时，在 **Plugins → worktree** 配置中开启 `retainOnArchive`（全局设置）。`/fresh` 的归档遵循这一宿主策略。
+
 ### 5. 自动跳转（client 侧）
 
 client 插件监听 `archivedSessionIds` 的变化：发现老会话被归档后，在会话列表中查找 `parentId === 老会话 id` 的新会话并调用 `ctx.uiWorkspace.openSession(newId)`（0.2.2+；旧宿主回退 `ctx.sessions.open`）。
@@ -209,15 +211,16 @@ client 插件监听 `archivedSessionIds` 的变化：发现老会话被归档后
 
 ## 兼容性
 
-当前基线：**dsh `0.2.2-rc.1`**，插件版本 **1.8.1**。
+当前基线：**dsh `0.2.2-rc.5`**，插件版本 **1.8.2**。
 
-- **门禁声明**：`package.json` 的 `engines.dsh` 为 `^0.2.2-rc.1`。dsh 0.2.1 起，只要插件声明了 `engines.dsh`，该范围就**单独决定**兼容性，`peerDependencies` 不再参与门禁比对；不满足时宿主会输出 `skipping profile bundle` 并整体跳过插件。
-- **peer 依赖**：`@deepseek-ai/cordis ^4.1.0`、`@deepseek-ai/dsh-agent-preset-registry ^0.2.2-rc.1`、`@deepseek-ai/dsh-llm ^0.2.2-rc.1`。peer 仍保留，供包管理器解析运行时。
+- **门禁声明**：`package.json` 的 `engines.dsh` 为 `^0.2.2-rc.5`。dsh 0.2.1 起，只要插件声明了 `engines.dsh`，该范围就**单独决定**兼容性，`peerDependencies` 不再参与门禁比对；不满足时宿主会输出 `skipping profile bundle` 并整体跳过插件。
+- **peer 依赖**：`@deepseek-ai/cordis ^4.1.0`、`@deepseek-ai/dsh-agent-preset-registry ^0.2.2-rc.5`、`@deepseek-ai/dsh-llm ^0.2.2-rc.5`。peer 仍保留，供包管理器解析运行时。
 - **展示元数据**：`exports` 暴露 `./locale/*.json`、`./icon`、`./package.json`；`icon` 顶层字段与 `./icon` 导出都指向 `icon.svg`。宿主 `readPluginMeta` 据此生成 Plugins 页卡片。
 - **client 交付**：`dsh.client.platform: "web"` + `exports["./client"]`，满足浏览器组合脚本的扫描条件。
 - **跳转 API**：0.2.2 的 view selection 走 `ctx.uiWorkspace.openSession`；旧宿主回退 `ctx.sessions.open`。
 - **配置持久化**：不读写 profile 配置，不声明 `Config`，无密钥持久化需求。
 - **1.8.1 真机验证**：连续两次 `/fresh`、`/fresh minimal`、服务重启后 seed 历史加载、故障注入总结失败路径均通过（隔离 `DSH_HOME` + dsh 0.2.2-rc.1）。
+- **1.8.2 真机验证（rc.5）**：门禁零跳过、client 组合脚本包含插件、Compact-First 调用到引擎；真实模型额度耗尽时正确返回 `summarization failed (...); old session kept (not archived)`，不归档旧会话。另用仅限测试的摘要桩补测 seed 创建、归档、自动跳转与重启后历史加载，均通过。
 
 完整的版本矩阵、门禁规则、升级检查清单与历史验证结论见 [docs/COMPATIBILITY.md](https://github.com/orangeofcarl0-sys/dsh-fresh-start/blob/master/docs/COMPATIBILITY.md)。
 
@@ -228,7 +231,7 @@ client 插件监听 `archivedSessionIds` 的变化：发现老会话被归档后
 | 启动日志没有 `[fresh-start] installed` | 插件被门禁跳过，或未加入 profile bundles | 运行 `dsh --dump-config --profile web`，检查是否有 `skipping profile bundle` 与 `- id: fresh-start` |
 | `pending (waiting for services: agentPresets, workspaceRegistry)` | profile 缺少提供这两个服务的 `@deepseek-ai/dsh-web-app` | 确认 `dsh.profile.bundles` 含 `@deepseek-ai/dsh-web-app`；用完整 profile 初始化，而不是只装 base |
 | `/plugins/dsh-fresh-start/client.js` 返回 404 | 0.2.0 起 client 走组合脚本，裸包路径不再响应 | 检查带 `?rev=` 的组合脚本 URL：`plugins/??…,dsh-fresh-start/client.js,…&rev=<hash>` |
-| `dsh plugin add` 装到旧版本 | pnpm `minimumReleaseAge` 冷却 | 用精确版本 `dsh plugin --profile web add dsh-fresh-start@1.8.1` |
+| `dsh plugin add` 装到旧版本 | pnpm `minimumReleaseAge` 冷却 | 用精确版本 `dsh plugin --profile web add dsh-fresh-start@1.8.2` |
 | `/fresh` 报 `summarization failed`，没有新会话 | 总结失败（provider/model 缺失、上下文超限、模型无文本） | 旧会话未被归档；检查会话模型与上下文大小后重试 |
 | `/fresh <preset>` 被当成裸 `/fresh` 执行 | 旧版命令未声明 `input`，客户端菜单选择丢弃了参数 | 升级到 1.8.1+；确认 `command/run` 的 `args` 非空 |
 | 新会话已创建但界面没有自动跳转 | client 半边未加载，或新会话尚未同步到会话列表 | 确认 Plugins 页 client 已启用；稍等会话列表刷新，或手动打开新会话 |
@@ -239,7 +242,7 @@ client 插件监听 `archivedSessionIds` 的变化：发现老会话被归档后
 ## 开发与测试
 
 ```sh
-npm install   # 安装 devDependencies：@deepseek-ai/dsh-llm 0.2.2-rc.1、@deepseek-ai/cordis 4.1.0
+npm install   # 安装 devDependencies：@deepseek-ai/dsh-llm 0.2.2-rc.5、@deepseek-ai/dsh-error 0.2.2-rc.5、@deepseek-ai/cordis 4.1.0
 npm test
 ```
 
@@ -269,7 +272,7 @@ dsh-fresh-start/
 npm publish     # prepublishOnly 会自动执行 npm test
 ```
 
-发布物由 `files` 白名单控制，只包含运行所需文件（当前实测 **10 个文件**，约 31 kB 压缩包 / 83 kB 解压后；`docs/` 与 `tests/` 不会进入安装包）：
+发布物由 `files` 白名单控制，只包含运行所需文件（当前实测 **10 个文件**，约 32 kB 压缩包 / 87 kB 解压后；`docs/` 与 `tests/` 不会进入安装包）：
 
 ```text
 lib/index.js  lib/client.js  cordis.patch.yml  locale/en.json  locale/zh.json
@@ -292,6 +295,7 @@ icon.svg  package.json  README.md  CHANGELOG.md  LICENSE
 - **总结可能不带 system 提示**：dsh 0.1.5 起，`session.requestHeader()` 的 canonical header 不再包含 `system`，系统提示改由 `createSystemMessage` / `systemPromptUpdate` 通道下发。插件会在 `system` 存在时透传，缺失时安全省略，因此总结质量可能略低于带系统提示的情况。这是已知的上游行为漂移，尚未改为从新通道提取。
 - **压缩不可逆**：Compact-First 对旧会话的 shadow 是持久化事实。若后续总结与创建成功，旧会话随后被归档；若总结失败，旧会话保留但可能已处于压缩后的状态。
 - **`minimal` preset 没有压缩引擎**：该模式下始终走纯对话式总结，行为等同于 v1.2.8。
+- **归档会遵循宿主的工作树清理策略**：dsh 0.2.2 起，归档会话默认会删除满足条件的 clean worktree（保留 branch 与 commit）；需要保留工作树时，在 **Plugins → worktree** 配置中开启 `retainOnArchive`。`/fresh` 无法按单次操作覆盖该全局策略。
 - **自动跳转依赖 client 半边**：在 headless / CLI 场景下没有浏览器运行时，`/fresh` 仍会创建和归档会话，但不会自动切换视图。
 
 ## 文档

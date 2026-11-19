@@ -3,9 +3,9 @@
 | 项 | 值 |
 |---|---|
 | 状态 | Implemented（v1.2.9 起） |
-| 规范版本 | 1.2（2026-11-09 修复服务读取方式） |
+| 规范版本 | 1.3（2026-11-19 复核 dsh 0.2.2-rc.5） |
 | 首次实现 | 1.2.9（2026-08-22） |
-| 适用插件版本 | 1.2.9 – 1.8.1 |
+| 适用插件版本 | 1.2.9 – 1.8.2 |
 | 目标读者 | 维护者、DSH 宿主集成方、测试与运维 |
 | 关联文档 | [README](../README.md)、[ARCHITECTURE.md](ARCHITECTURE.md)、[COMPATIBILITY.md](COMPATIBILITY.md) |
 
@@ -251,3 +251,4 @@ async function tryCompact(
 | 1.0 | 2026-08-22 | 随 v1.2.9 实现落地 |
 | 1.1 | 2026-11-09 | 按 as-built 修订：状态改为 Implemented；补充 `ctx.compaction` 全局服务优先与 `serviceFor` 兜底；接口返回类型由 `{ ok, note }` 修正为 `string`；补充引擎查找失败路径与测试映射 |
 | 1.2 | 2026-11-09 | 修复服务读取：改用 `ctx.get('compaction')`（直接读 `ctx.compaction` 在未 inject 时会抛错，导致兜底不执行）；补充 F-06/F-07 测试映射 |
+| 1.3 | 2026-11-19 | 复核 dsh 0.2.2-rc.5：`compactNow(agent, signal, commandId)`、`ctx.get('compaction')` 与 `serviceFor` 兜底均未变；更新适用版本 |

@@ -7,6 +7,32 @@
 - 日期格式：`YYYY-MM-DD`
 - 兼容基线、门禁规则与升级检查清单见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)
 
+## [1.8.2] - 2026-11-19
+
+适配 dsh `0.2.2-rc.5`（rc.1 → rc.5 累计核对）。**插件代码零改动**，规范、声明与文档同步。
+
+### 变更
+
+- `engines.dsh` 升至 `^0.2.2-rc.5`；peers/devDeps 的 `dsh-agent-preset-registry`、`dsh-llm` 升至 `^0.2.2-rc.5`；cordis 保持 `^4.1.0`。
+- 官方插件规范由 `cordis-plugin-development` 合并为 **`dsh-doc`**（旧路径不再存在）；按 `host-plugin.md`、`plugin-details.md`、`configuration.md` 复核：
+  - display checklist 继续要求双语 locale、`./locale/*.json`、`./icon` 与 sentence case；
+  - 新增可选 `meta.detail` / `docs/DETAIL.md` 单图详情页；本插件不使用，保留 README fallback；
+  - `meta.description` 需覆盖功能、用法与关键限制，`locale/en.json`、`locale/zh.json` 已补充 `/fresh <preset>` 用法与「摘要+创建成功后才归档」。
+- rc.2 的 `Session.append` 新增数组批量重载：本插件不包装/替换 `append`，无影响。
+- rc.2 起归档会话会触发 worktree 清理（默认删除 clean worktree、保留 branch/commit；`retainOnArchive` 可全局保留）：`/fresh` 遵循宿主策略，已记录到 README/ARCHITECTURE。
+- 插件管理的 `BundleInfo.updatable` 由 `BundleInfo.update` 取代：本插件不消费插件管理 API，无影响。
+- rc.3–rc.5 为模型响应、搜索与 UI 修复；`uiWorkspace.openSession`、`sessions.refresh`、seed 的 `stream`/`request/header`/`request/context` 校验未变。
+
+### 测试
+
+- `dsh-llm` rc.5 新增 `@deepseek-ai/dsh-error` peer；测试环境补该 devDependency，clean install 后可独立运行。
+- 88 条断言（69 smoke + 13 client + 6 cordis）ALL PASS。
+- rc.5 真机（隔离 `DSH_HOME`）：门禁零跳过、`[fresh-start] installed`、client 组合脚本包含插件、Compact-First 实际调用到引擎；真实模型额度耗尽时正确返回 `summarization failed (Insufficient Balance ...); old session kept (not archived)`，未归档旧会话。另用仅限测试的摘要桩补测 seed 创建、归档、自动跳转与重启后历史加载，均通过；成功路径的实际模型调用因该隔离账号额度耗尽未重复。
+
+### 文档
+
+- README/ARCHITECTURE/COMPATIBILITY/COMPACT_FIRST_SPEC 更新到 1.8.2，补充 `dsh-doc` 规范迁移、worktree 清理策略与 rc.5 验证结论。
+
 ## [1.8.1] - 2026-11-09
 
 修复 issue #1 及真机实测发现的关联问题：总结失败仍归档、Compact-First 读不到全局压缩服务、`/fresh <preset>` 参数被客户端丢弃、seed 会话重启后历史加载失败、归档后自动跳转失效。

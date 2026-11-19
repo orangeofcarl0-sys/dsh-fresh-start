@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Fresh Start",
-    "description": "总结当前对话 → 开启继承摘要的新对话 → 归档老对话，缓解超大会话的内存与卡顿。"
+    "description": "新增 /fresh 命令：总结当前对话 → 开启继承摘要的新会话 → 归档老对话。可用 /fresh <preset> 指定新会话 preset；只有摘要与新会话都成功后才归档老会话。"
   }
 }
