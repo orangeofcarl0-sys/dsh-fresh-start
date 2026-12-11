@@ -81,9 +81,8 @@ check('command declares input hint', registered[0]?.input?.hint === 'preset (opt
 const session = {
   id: 'session-old',
   header: { cwd: 'C:\\proj', agentPreset: 'standard' },
-  events: [
-    { type: 'request/context', seq: 0, time: 1, data: { provider: 'p', model: 'm', contextWindow: 4096 } },
-  ],
+  // 0.3.0 的 Session 不再暴露 `.events`；路由元数据经增量折叠的访问器读取。
+  requestContext: () => ({ provider: 'p', model: 'm', contextWindow: 4096 }),
   requestHeader: () => ({ config: { provider: 'p', model: 'm' } }),
   deriveMessages: () => [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }],
 }
@@ -98,6 +97,8 @@ check('fresh succeeds through real cordis', result.kind === 'success', `kind=${r
 check('global compaction engine used via ctx.get', compactCalls === 1 && result.text.includes('compacted (shadowed 2 surface nodes)'),
   `calls=${compactCalls} text=${result.text?.slice(0, 120)}`)
 check('new session created and old archived', created !== null && archived.includes('session-old'))
+check('seed inherits request/context from accessor', created?.seed?.[7]?.data?.contextWindow === 4096,
+  JSON.stringify(created?.seed?.[7]?.data))
 
 await root.fiber.dispose()
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAIL`)

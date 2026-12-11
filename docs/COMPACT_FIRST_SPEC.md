@@ -3,9 +3,9 @@
 | 项 | 值 |
 |---|---|
 | 状态 | Implemented（v1.2.9 起） |
-| 规范版本 | 1.3（2026-11-19 复核 dsh 0.2.2-rc.5） |
+| 规范版本 | 1.4（2026-12-12 复核 dsh 0.3.0-alpha.1） |
 | 首次实现 | 1.2.9（2026-08-22） |
-| 适用插件版本 | 1.2.9 – 1.8.2 |
+| 适用插件版本 | 1.2.9 – 1.8.3 |
 | 目标读者 | 维护者、DSH 宿主集成方、测试与运维 |
 | 关联文档 | [README](../README.md)、[ARCHITECTURE.md](ARCHITECTURE.md)、[COMPATIBILITY.md](COMPATIBILITY.md) |
 
@@ -223,7 +223,7 @@ async function tryCompact(
 | F-06 | 真实 cordis 下未注入 `ctx.compaction` | 经 `ctx.get('compaction')` 读到全局引擎并产生 `compacted` note |
 | F-07 | `ctx.get` 读取抛错 | `serviceFor` 兜底仍生效并产生 `compacted` note |
 
-完整测试套件为 88 条断言（69 smoke + 13 client + 6 cordis），`npm test` 全绿。
+完整测试套件为 98 条断言（72 smoke + 19 client + 7 cordis），`npm test` 全绿。
 
 ## 9. 风险
 
@@ -252,3 +252,4 @@ async function tryCompact(
 | 1.1 | 2026-11-09 | 按 as-built 修订：状态改为 Implemented；补充 `ctx.compaction` 全局服务优先与 `serviceFor` 兜底；接口返回类型由 `{ ok, note }` 修正为 `string`；补充引擎查找失败路径与测试映射 |
 | 1.2 | 2026-11-09 | 修复服务读取：改用 `ctx.get('compaction')`（直接读 `ctx.compaction` 在未 inject 时会抛错，导致兜底不执行）；补充 F-06/F-07 测试映射 |
 | 1.3 | 2026-11-19 | 复核 dsh 0.2.2-rc.5：`compactNow(agent, signal, commandId)`、`ctx.get('compaction')` 与 `serviceFor` 兜底均未变；更新适用版本 |
+| 1.4 | 2026-12-12 | 复核 dsh 0.3.0-alpha.1：`compactNow(agent, signal, sourceCommandId?)`、`ctx.get('compaction')`、`CompactionResult.shadowedSeqs` 与 `serviceFor` 兜底均未变；真实模型实测 `compacted` / `compaction skipped` 两条 note 路径；更新适用版本与测试数 |

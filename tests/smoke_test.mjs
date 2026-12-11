@@ -24,11 +24,13 @@ function makeCtx({
   summaryText = 'SUMMARY CONTENT', summaryFail = false, hasMessages = true,
   hasWorkspaces = true, createError = null, compactEngine = null,
   globalCompaction = null, compactionGetterThrows = false, getThrows = false,
+  composedPreset = null,
 } = {}) {
   const recorded = { registered: [], created: [], archived: [], llmOptions: [], resolveByPath: [], attached: [] }
   const ctx = {
     agentPresets: {
       serviceFor: () => compactEngine,
+      composedPreset: () => composedPreset,
       resolve: async (id) => {
         if (id === 'no-such-preset') throw new Error(`unknown preset "${id}"`)
         return { id: id ?? 'default' }
@@ -92,6 +94,8 @@ function makeInvocation() {
         events: [
           { type: 'request/context', seq: 0, time: 1, data: { provider: 'p', model: 'm', contextWindow: 123, systemPromptUpdate: 'in-history' } },
         ],
+        // 0.3.0 的权威入口（Store 增量折叠）；旧宿主没有它时回退 events 扫描
+        requestContext: () => ({ provider: 'p', model: 'm', contextWindow: 123, systemPromptUpdate: 'in-history' }),
         requestHeader: () => ({ config: { provider: 'p', model: 'm' }, system: 'sys', tools: [] }),
         deriveMessages: () => [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }],
       },
@@ -150,6 +154,37 @@ function makeInvocation() {
     `kind=${result?.kind} agentPreset=${JSON.stringify(recorded.created[0]?.meta?.agentPreset)}`)
 }
 
+// 用例 1c：0.3.0 会话形状（无 `.events`）→ requestContext() 提供 seed 路由元数据
+{
+  const { ctx, recorded } = makeCtx({ summaryText: 'SUMMARY CONTENT' })
+  plugin.apply(ctx)
+  const def = recorded.registered[0]
+  const inv = makeInvocation()
+  delete inv.agent.session.events
+  const result = await def.handler(inv)
+  check('0.3.0 accessor: success', result.kind === 'success', `kind=${result.kind}`)
+  check('0.3.0 accessor: seed context inherited',
+    recorded.created[0]?.seed?.[7]?.data?.contextWindow === 123
+    && recorded.created[0]?.seed?.[7]?.data?.systemPromptUpdate === 'in-history',
+    JSON.stringify(recorded.created[0]?.seed?.[7]?.data))
+}
+
+// 用例 1d：live 组合优先于日志/header（建会话后切换过 preset）
+{
+  const { ctx, recorded } = makeCtx({ summaryText: 'SUMMARY CONTENT', composedPreset: 'cordis' })
+  plugin.apply(ctx)
+  const def = recorded.registered[0]
+  const inv = makeInvocation()
+  inv.agent.session.events = [
+    { type: 'agent-preset/selected', seq: 0, time: 1, data: { agentPreset: 'standard' } },
+    { type: 'request/context', seq: 1, time: 2, data: { provider: 'p', model: 'm', contextWindow: 123 } },
+  ]
+  const result = await def.handler(inv)
+  check('composed preset wins over log/header',
+    result?.kind === 'success' && recorded.created[0]?.meta?.agentPreset === 'cordis',
+    `agentPreset=${JSON.stringify(recorded.created[0]?.meta?.agentPreset)}`)
+}
+
 // 用例 2：空上下文（无消息）→ 无摘要，不创建会话、不归档
 {
   const { ctx, recorded } = makeCtx({})
@@ -171,6 +206,7 @@ function makeInvocation() {
   const def = recorded.registered[0]
   const inv = makeInvocation()
   inv.agent.session.events = []
+  delete inv.agent.session.requestContext
   const result = await def.handler(inv)
   check('missing request/context: error', result.kind === 'error', `kind=${result.kind}`)
   check('missing request/context: no session created', recorded.created.length === 0)

@@ -7,6 +7,42 @@
 - 日期格式：`YYYY-MM-DD`
 - 兼容基线、门禁规则与升级检查清单见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)
 
+## [1.8.3] - 2026-12-12
+
+适配 dsh `0.3.0-alpha.1`（跨越 0.2.2-rc.5 → 0.2.3-alpha.1～4 的升级指南）。本次不是零改动：0.3.0 的会话数据层重构与 client 时序变化需要插件代码适配。
+
+### 修复
+
+- **0.3.0 会话 `Session.events` 移除**：1.8.2 的 `sessionRequestContext` 依赖 `session.events`，在 0.3.0 上永远拿不到 `request/context`，真实 `/fresh` 报 `cannot create seeded session (session log lacks request/context); old session kept (not archived)`。
+  - 改用 `session.requestContext()`（Store 增量折叠，O(1) 读取）；旧宿主没有该方法时仍回退事件扫描。
+  - 当前 preset 改用 `ctx.agentPresets.composedPreset(agent.ctx)`，覆盖建会话后切换 preset；事件扫描与 header 仅作旧宿主兜底。
+- **0.3.0 自动跳转时序竞争**：`ctx.uiWorkspace.openSession` 在 Session Controller 尚未认识新会话时会同步抛错；1.8.2 把这类失败当确定性错误直接放弃，表现为「新会话已创建但界面停在旧会话」。
+  - 增加 pending + `[250, 500, 1000, 2000, 4000]` 有界退避重试，超过 5 次才告警放弃。
+  - 增加 `opening` 与 `sweeping` 防重入：`openSession` 会同步触发 store 更新，1.8.2 的重试逻辑在极端情况下会递归重开同一会话（实测日志数秒内膨胀到 23 万条）。
+  - 首帧 workspace 快照可能还在 loading，首个 ready 快照只建立归档基线，避免页面每次加载都为历史归档会话触发跳转尝试。
+
+### 变更
+
+- `engines.dsh` 升至 `^0.3.0-alpha.1`；`engines.node` 改为 `^24.22.3 || >=26.13.1`（与 dsh 0.3.0 的 Node 要求一致）。
+- peers：`@deepseek-ai/cordis ~4.2.0-alpha.4`、`@deepseek-ai/dsh-agent-preset-registry ^0.3.0-alpha.1`、`@deepseek-ai/dsh-llm ^0.3.0-alpha.1`。
+- 仍使用 dsh `0.2.2-rc.5` 的用户请继续使用 1.8.2；`^0.3.0-alpha.1` 不接受 0.2.x，0.3.0 宿主会跳过 1.8.2。
+- 0.3.0 的 `compactNow`、`ctx.get('compaction')`、`ctx.agents.create` 的 seed/meta/setup、seed 校验（`stream` / `request/header` / `request/context`）、bundle 与 client 清单均未变。
+
+### 测试
+
+- 98 条断言（72 smoke + 19 client + 7 cordis）ALL PASS；真实 cordis 升级到 4.2.0-alpha.4。
+- 新增覆盖：0.3.0 `requestContext()` 访问器、live `composedPreset` 优先、`openSession` 首次抛错后的重试、重入保护、首帧 loading 基线、真实 cordis 下 seed 路由继承。
+- 真机（隔离 `DSH_HOME` + 独立 profile + 本机 OpenAI 兼容代理，真实模型）：
+  - 门禁零跳过，`[fresh-start] installed: /fresh command registered`；
+  - `/fresh` 实际完成 Compact-First、总结、seed 创建、归档与自动跳转；
+  - `/fresh minimal` / `/fresh standard` 参数保留，新会话 header 的 `agentPreset` 正确；
+  - 重启后 seed 会话历史加载，模型选择继承创建时的 provider/model；
+  - 冷启动首次打开 seed 会话时投影加载可能耗时十余秒，最终完成。
+
+### 文档
+
+- README/ARCHITECTURE/COMPATIBILITY/COMPACT_FIRST_SPEC 更新到 1.8.3 与 0.3.0-alpha.1，补充会话数据层迁移、client 重试/重入、版本门禁与精确豁免、生产 profile 跳过现状。
+
 ## [1.8.2] - 2026-11-19
 
 适配 dsh `0.2.2-rc.5`（rc.1 → rc.5 累计核对）。**插件代码零改动**，规范、声明与文档同步。

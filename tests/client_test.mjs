@@ -102,7 +102,7 @@ function makeCtx(initialWorkspace = {}, initialSessions = {}) {
   dispose()
 }
 
-// 用例 5：open 抛错后不再无限重试（后续会话列表更新不再触发 open）
+// 用例 5：open 抛错会按有界退避重试，而不是无限重试
 {
   const { ctx, workspaces, sessions } = makeCtx(
     { archivedSessionIds: [] },
@@ -114,7 +114,49 @@ function makeCtx(initialWorkspace = {}, initialSessions = {}) {
   workspaces._set({ archivedSessionIds: ['old-q'] })
   sessions._set({ ids: ['new-q'], byId: { 'new-q': { id: 'new-q', parentId: 'old-q' } } })
   sessions._set({ ids: ['new-q', 'extra'], byId: { 'new-q': { id: 'new-q', parentId: 'old-q' }, extra: { id: 'extra' } } })
-  check('open failure not retried endlessly', openCalls === 1, `openCalls=${openCalls}`)
+  check('open failure retried a bounded number of times', openCalls >= 1 && openCalls <= 6, `openCalls=${openCalls}`)
+  const callsAtDispose = openCalls
+  dispose()
+  check('dispose stops retries', openCalls === callsAtDispose, `openCalls=${openCalls}`)
+}
+
+// 用例 5b：0.3.0 时序竞争——子会话已在列表但 Session Controller 尚未就绪，
+// 首次 open 抛错；下一次重试成功跳转（而不是永久放弃）。
+{
+  const { ctx, opened, workspaces, sessions } = makeCtx(
+    { archivedSessionIds: [] },
+    { ids: ['old-r', 'new-r'], byId: { 'old-r': { id: 'old-r' }, 'new-r': { id: 'new-r', parentId: 'old-r' } } },
+  )
+  let attempts = 0
+  ctx.uiWorkspace.openSession = (id) => {
+    attempts++
+    if (attempts === 1) throw new Error('unknown session yet')
+    opened.push(id)
+  }
+  const dispose = plugin.apply(ctx)
+  workspaces._set({ archivedSessionIds: ['old-r'] })
+  check('first open attempt failed as expected', opened.length === 0 && attempts === 1)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  check('retry after refresh opens the child', opened.includes('new-r'), `opened=${JSON.stringify(opened)} attempts=${attempts}`)
+  dispose()
+}
+
+// 用例 5c：openSession 同步触发 sessions.list 更新时不能递归重开（防重入）
+{
+  const { ctx, opened, workspaces, sessions } = makeCtx(
+    { archivedSessionIds: [] },
+    { ids: ['old-s', 'new-s'], byId: { 'old-s': { id: 'old-s' }, 'new-s': { id: 'new-s', parentId: 'old-s' } } },
+  )
+  let openCalls = 0
+  ctx.uiWorkspace.openSession = (id) => {
+    openCalls++
+    // 模拟真实 uiWorkspace：切换视图会同步更新会话列表 store
+    sessions._set({ ids: ['old-s', 'new-s'], byId: { 'old-s': { id: 'old-s' }, 'new-s': { id: 'new-s', parentId: 'old-s' } } })
+    opened.push(id)
+  }
+  const dispose = plugin.apply(ctx)
+  workspaces._set({ archivedSessionIds: ['old-s'] })
+  check('reentrant store update does not reopen', openCalls === 1 && opened.length === 1, `openCalls=${openCalls} opened=${JSON.stringify(opened)}`)
   dispose()
 }
 
@@ -131,6 +173,21 @@ function makeCtx(initialWorkspace = {}, initialSessions = {}) {
   check('legacy host: no jump before child sync', opened.length === 0)
   sessions._set({ ids: ['new-l'], byId: { 'new-l': { id: 'new-l', parentId: 'old-l' } } })
   check('legacy sessions.open fallback works', opened.includes('new-l'), `opened=${JSON.stringify(opened)}`)
+  dispose()
+}
+
+// 用例 7：首帧 loading 后一次性填入历史归档，不应被当成新归档触发跳转
+{
+  const { ctx, opened, workspaces, sessions } = makeCtx(
+    { phase: 'pending', archivedSessionIds: [] },
+    { ids: ['old-h', 'new-h'], byId: { 'old-h': { id: 'old-h' }, 'new-h': { id: 'new-h', parentId: 'old-h' } } },
+  )
+  const dispose = plugin.apply(ctx)
+  workspaces._set({ phase: 'ready', archivedSessionIds: ['old-h'] })
+  check('historical archive on first ready snapshot does not jump', opened.length === 0, `opened=${JSON.stringify(opened)}`)
+  workspaces._set({ phase: 'ready', archivedSessionIds: ['old-h', 'old-i'] })
+  sessions._set({ ids: ['old-h', 'new-h', 'new-i'], byId: { 'old-h': { id: 'old-h' }, 'new-h': { id: 'new-h', parentId: 'old-h' }, 'new-i': { id: 'new-i', parentId: 'old-i' } } })
+  check('new archive after baseline still jumps', opened.includes('new-i'), `opened=${JSON.stringify(opened)}`)
   dispose()
 }
 

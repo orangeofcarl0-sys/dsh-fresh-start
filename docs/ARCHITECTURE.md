@@ -1,6 +1,6 @@
 # 架构与实现
 
-> 适用版本：dsh-fresh-start `1.8.2`，dsh `0.2.2-rc.5`。
+> 适用版本：dsh-fresh-start `1.8.3`，dsh `0.3.0-alpha.1`。
 > 本文描述内部实现与设计取舍；安装、使用与排障见 [README](../README.md)，版本兼容性见 [COMPATIBILITY.md](COMPATIBILITY.md)。
 
 ## 目录
@@ -103,13 +103,16 @@ export function apply(ctx) { … }
 
 ```js
 cwd = session.header.cwd
-preset = sessionPresetId(session)
+preset = sessionPresetId(ctx, agent, session)
 ```
 
-`sessionPresetId` 的语义与宿主投影一致：
+`sessionPresetId` 以 agent 作用域上**实际挂载的组合**为准：
 
-1. 倒序扫描 `session.events`，取最后一条 `agent-preset/selected` 且 `data.agentPreset` 为字符串的事件；
-2. 没有该事件时回退到 `session.header.agentPreset`。
+1. `ctx.agentPresets.composedPreset(agent.ctx)` 返回当前绑定的 preset id 时直接使用（覆盖「建会话后又在空白期切换 preset」）；
+2. 旧宿主没有该方法或返回空时，回退到倒序扫描 `session.events` 的最后一条 `agent-preset/selected`；
+3. 再回退到 `session.header.agentPreset`。
+
+> 0.3.0 起 `Session` 不再暴露 `.events`（改由 `sessionData` 持有），因此第 1 步在真实宿主上直接命中；第 2 步只用于 ≤1.8.2 的旧宿主。
 
 随后 `parsePresetArg(ctx, rawInput)`：
 
@@ -173,7 +176,13 @@ return `compacted (shadowed ${count} surface nodes)`
 7. 用 `BlockAssembler` 聚合流式块；`finish.kind` 为 `error` / `aborted` 时抛出带 `code` 的错误；
 8. 拼接所有 `text` 块并 `trim()`；空文本抛出 `summarization produced no text`；成功时返回 `{ text, route }`，`route` 供 seed 继承。
 
-阶段 2 的失败是**终止性的**：总结失败或上下文为空时，`executeFresh` 直接返回 `{ kind: 'error' }`，不会创建新会话，也不会归档老会话。只有摘要成功且旧会话有 `request/context` 时才进入阶段 3。
+阶段 2 的失败是**终止性的**：总结失败或上下文为空时，`executeFresh` 直接返回 `{ kind: 'error' }`，不会创建新会话，也不会归档老会话。只有摘要成功且旧会话有可用路由元数据时才进入阶段 3。
+
+路由元数据由 `sessionRequestContext(session)` 读取：
+
+1. 0.3.0 的权威入口是 `session.requestContext()`（Store 对 `request/context` 事件做增量折叠，O(1) 读取）；
+2. 旧宿主没有该方法时，回退到倒序扫描 `session.events` 的最后一条 `request/context`；
+3. 两者都没有时返回 `undefined`，阶段 3 会拒绝创建 seed 会话并保留旧会话。
 
 ### 3.6 阶段 3：创建 seeded 新会话
 
@@ -194,7 +203,7 @@ await ctx.agents.create({
 ```
 
 - **preset**：先 `agentPresets.resolve(preset)` 得到规范 id，再通过 `setup(agentCtx)` 调用 `agentPresets.mount(agentCtx, id)`。resolve/mount 失败时记录日志并降级为默认 preset（`resolvedPreset = undefined`，`setup` 为空函数）。
-- **seed**：只有摘要成功且旧会话有 `request/context` 才进入此阶段，因此实际总会生成 seed；`createSeededSession` 内部仍保留 `summary === null` 的防御分支。
+- **seed**：只有摘要成功且旧会话有可用路由元数据（`requestContext()` 或 `request/context` 事件）才进入此阶段，因此实际总会生成 seed；`createSeededSession` 内部仍保留 `summary === null` 的防御分支。
 - **parentSession**：始终写入老会话 id，供 client 侧关联。
 - **agentOptions**：空对象，沿用宿主默认行为。
 
@@ -218,7 +227,7 @@ await ctx.workspaceRegistry.archiveSession(oldId)
 - 服务或方法不存在 → `archive skipped (workspaceRegistry service unavailable)`；
 - 抛错 → `archive FAILED (<message>)`；新会话已经存在，`kind` 仍为 `success`；
 - 归档前再次检查 `signal.aborted`：若已取消，保住老会话，返回 `cancelled before archive (new session … started, old session still live)`，`kind` 为 `error`。
-- 归档成功后，宿主还会广播 `workspace/session-archived` 并执行后续策略；dsh 0.2.2 起 worktree 服务默认会清理满足条件的 clean worktree（保留 branch/commit），可通过其 `retainOnArchive` 配置全局保留。该行为不由本插件控制。
+- 归档成功后，宿主还会广播归档变化并执行后续策略；dsh 0.2.2 起 worktree 服务默认会清理满足条件的 clean worktree（保留 branch/commit），可通过其 `retainOnArchive` 配置全局保留。该行为不由本插件控制。
 
 ### 3.8 结果拼装
 
@@ -251,7 +260,7 @@ archived <oldId> | archive skipped (…) | archive FAILED (…)
 | 5 | `user/message` | `content: [总结请求]`, `source.kind = 'user'`, `surfaceOp: 'append'` | 构成用户侧开场 |
 | 6 | `request/header` | `header.config = { provider, model }`, `reason: 'initial'` | 重建该轮请求；继承旧会话真实路由 |
 | 7 | `request/context` | `{ provider, model, contextWindow?, systemPromptUpdate? }` | 模型路由元数据；缺失会导致历史加载卡住 |
-| 8 | `assistant/message` | `message.content: [摘要]`, `message.source.kind = 'model'`, `stream: []`, `surfaceOp: 'append'` | 摘要作为助手回复；`stream` 是 0.2.2 seed 校验必需 |
+| 8 | `assistant/message` | `message.content: [摘要]`, `message.source.kind = 'model'`, `stream: []`, `surfaceOp: 'append'` | 摘要作为助手回复；`stream` 是 0.2.2+ seed 校验必需 |
 | 9 | `step/end` | `{ turn: 1, step: 1 }` | 轮次结构完整 |
 | 10 | `turn/end` | `reason: { kind: 'completed' }` | 完成态，历史加载正常 |
 
@@ -259,9 +268,9 @@ archived <oldId> | archive skipped (…) | archive FAILED (…)
 
 - 所有 `data` 必须是 JSON 可序列化的；`session.append` 会拒绝不可序列化事件。
 - `user/message` 与 `assistant/message` 必须带 `surfaceOp: 'append'`，才会进入 surface 投影。
-- `assistant/message` 必须带 `turn`、`step` 与 `stream` 数组（0.2.2 的 `assertAssistantSettlementShape`）。
+- `assistant/message` 必须带 `turn`、`step` 与 `stream` 数组（0.2.2 起 `assertAssistantSettlementShape`，0.3.0 未变）。
 - 必须构成完整的 `turn/start → step/start → … → step/end → turn/end`，否则历史栏会判定为空会话或渲染出「只有用户消息、没有助手回复」的异常轮次。
-- 必须带 `request/header` 与 `request/context`，且使用旧会话的真实 provider/model；缺失时 0.2.2 会报 `历史加载失败：Maximum call stack size exceeded` 或停在「载入历史」。
+- 必须带 `request/header` 与 `request/context`，且使用旧会话的真实 provider/model；缺失时 0.2.2 会报 `历史加载失败：Maximum call stack size exceeded` 或停在「载入历史」，0.3.0 同样依赖它们重建该轮请求。
 
 ## 5. Client 半边
 
@@ -285,43 +294,51 @@ window.__ModuleLoader__.load({
 ### 5.2 状态与算法
 
 ```js
-let prevArchived = new Set(ctx.workspaces.list.getSnapshot().archivedSessionIds ?? [])
-const pending = new Set()
+let prevArchived = <首个就绪快照的 archivedSessionIds 基线>
+const pending = new Map()   // parentId -> { attempts, timer }
+const opening = new Set()   // 正在 openSession 的 parentId
+let sweeping = false
 ```
+
+首帧 workspace 快照可能还在 `phase: 'pending'`，`archivedSessionIds` 为空；之后一次性填入**历史归档**。若把这次填充当成新归档，页面每次加载都会为所有历史归档会话找子会话并重试跳转。因此：
+
+- 初始快照未就绪时 `prevArchived = null`；
+- 第一个 `phase: 'ready'`（或没有 `phase` 字段的旧宿主）快照只建立基线，不触发跳转；
+- 之后的差异才视为新归档。
 
 两个订阅：
 
-1. **workspaces.list**：对比新旧 `archivedSessionIds`，得到新归档集合；更新 `prevArchived`；对每个新归档 id 调用 `tryOpenChild`，返回 `'missing'` 时加入 `pending` 并调用 `ctx.sessions.refresh()` 后再清扫。
-2. **sessions.list**：调用 `sweepPending`，对 `pending` 中的每个父 id 重试；只要返回不是 `'missing'` 就移出 pending。
+1. **workspaces.list**：对比新旧 `archivedSessionIds`，得到新归档集合；更新 `prevArchived`；对每个新归档 id 立即 `tryOpenChild`，失败则加入 `pending` 并调用 `refreshThenSweep()`。
+2. **sessions.list**：调用 `sweepPending`，对 `pending` 中的每个父 id 重试。
 
-`tryOpenChild(parentId)` 扫描 `sessions.list` 快照：
+`tryOpenChild(parentId)`：
 
 ```js
-for (const id of snap.ids) {
-  const summary = snap.byId[id]
-  if (summary?.parentId === parentId) {
-    ctx.uiWorkspace.openSession(id)
-    return 'opened'
-  }
-}
-return 'missing'
+if (opening.has(parentId)) return 'opening'
+const childId = findChild(parentId)          // sessions.list 中 parentId 匹配项
+if (childId === undefined) return 'missing'
+opening.add(parentId)
+try { return openSession(childId) ? 'opened' : 'failed' }
+catch { return 'failed' }
+finally { opening.delete(parentId) }
 ```
 
-`apply` 结束时还会立即执行一次 `sweepPending()`，处理插件加载前已经发生的归档。
+`openSession` 会**同步**触发 store 更新（视图切换 → 会话列表/布局重算），订阅回调可能在外层删除 `pending` 之前重入。`opening` 与 `sweeping` 两道防重入是 0.3.0 实测必需的：缺少它们会递归重开同一会话，日志可在数秒内膨胀到数十万条。
 
 ### 5.3 返回状态与重试策略
 
 | 返回值 | 含义 | 后续行为 |
 |---|---|---|
 | `'opened'` | 找到子会话并成功打开（`uiWorkspace.openSession`，旧宿主回退 `sessions.open`） | 移出 pending |
-| `'missing'` | 尚未找到 `parentId` 匹配的子会话 | 保留在 pending，等会话列表更新或主动 refresh |
-| `'failed'` | 找到子会话但打开抛错 | 告警一次，移出 pending，不再重试 |
+| `'missing'` | 尚未找到 `parentId` 匹配的子会话 | 保留在 pending，退避重试并主动 refresh |
+| `'failed'` | 找到子会话但打开抛错（0.3.0 常见于 Session Controller 尚未认识该会话） | 保留在 pending，按 `RETRY_DELAYS_MS = [250, 500, 1000, 2000, 4000]` 有界重试 |
+| `'opening'` | 同一 parentId 正在打开（重入） | 本轮跳过，由外层完成 |
 
-`failed` 不重试是有意为之：打开会话的失败通常是确定性错误（会话已删除、路由异常等），每次会话列表更新都重试只会刷屏。
+超过 5 次重试后打印一次告警并移出 pending，避免无限刷屏。0.3.0 的 `openSession` 在目标尚未进入 Session Controller 时会同步抛错，正是该重试策略覆盖的场景；1.8.3 之前把这类失败当确定性错误直接放弃，会表现为「新会话已创建但界面停在旧会话」。
 
 ### 5.4 清理
 
-`apply` 返回的函数依次调用两个 store 订阅的 disposer，插件卸载后不再响应归档或会话列表变化。
+`apply` 返回的函数会清除所有 pending 定时器、清空 pending，并调用两个 store 订阅的 disposer；插件卸载后不再响应归档或会话列表变化。
 
 ## 6. 跨端握手
 
@@ -362,18 +379,20 @@ host                                   client
 | `ctx.commands.register(def)` | 宿主命令注册表 | 注册 `/fresh` | 由 `ctx.effect` 管理生命周期 |
 | `ctx.agentPresets.resolve(id)` | `dsh-agent-preset-registry` | 校验 preset、取规范 id | 阶段 0 报错；阶段 3 降级默认 |
 | `ctx.agentPresets.mount(agentCtx, id)` | `dsh-agent-preset-registry` | 新会话挂载 preset | 记录日志，降级默认 |
+| `ctx.agentPresets.composedPreset(agentCtx)` | `dsh-agent-preset-registry` | 读取当前挂载的 preset | 查询失败回退事件/header |
 | `ctx.agentPresets.serviceFor(agent, 'compaction')` | `dsh-agent-preset-registry` | 压缩引擎兜底 | 查找失败记录 note，跳过压缩 |
 | `ctx.get('compaction')` | cordis + `dsh-compaction-basic` | 可选读取全局压缩服务 | 读取失败/缺失时回退 `serviceFor` |
-| `globalEngine.compactNow(agent, signal, commandId)` | `dsh-compaction-basic` | Compact-First | 捕获为 note，不阻断 |
+| `globalEngine.compactNow(agent, signal, sourceCommandId?)` | `dsh-compaction-basic` | Compact-First | 捕获为 note，不阻断 |
 | `ctx.agents.create(options)` | `dsh-agent` | 创建 seeded 会话 | `new session FAILED`，不归档 |
 | `ctx.workspaceRegistry.archiveSession(id)` | `dsh-workspace` | 归档老会话 | 记录失败，新会话保留；后续 worktree 清理由宿主策略决定 |
 | `ctx.workspaceRegistry.resolveByPath(cwd)` | `dsh-workspace` | 解析 workspace | 记录日志 |
 | `workspace.attachSession(id)` | `dsh-workspace` | 新会话归属 | 记录日志 |
 | `session.requestHeader()` | `dsh-session` | 取 `config` / `system` | 异常 → 结构化错误 |
+| `session.requestContext()` | `dsh-session` | 取最新模型路由元数据 | 缺失 → 拒绝创建 seed 会话，保留旧会话 |
 | `session.deriveMessages()` | `dsh-session` | 取上传上下文 | 空上下文 → 终止，不创建/归档 |
 | `ctx.llm.stream(options)` | `dsh-llm` | 总结请求 | 流错误 → 终止，不归档 |
 | `BlockAssembler` / `createUserMessage` | `dsh-llm` | 聚合流、构造消息 | 空文本 → 终止，不归档 |
-| `ctx.workspaces.list` / `ctx.sessions.list` / `ctx.uiWorkspace.openSession` | dsh Web client runtime | 归档监听与跳转 | 见 §5.3 |
+| `ctx.workspaces.list` / `ctx.sessions.list` / `ctx.sessions.refresh()` / `ctx.uiWorkspace.openSession` | dsh Web client runtime | 归档监听与跳转 | 见 §5.3 |
 
 ## 9. 设计决策
 
@@ -383,30 +402,37 @@ host                                   client
 | Compact-First 先压缩再总结 | 直接总结全量上下文 | 超大会话下总结请求本身可能超限；压缩后请求显著变小，并复用压缩摘要 |
 | seed 写成完整对话轮 | 只写一条 `user/message` | 只写用户消息会被判为 blank，或渲染出没有助手回复的异常 turn |
 | seed 前置三个 permission knob | 让宿主回填 | 非沙箱 shell 的 `sandboxMode` 可能是 `undefined`，回填会产生不可序列化事件并导致创建失败 |
-| seed 继承旧会话的 `request/header` + `request/context` | 手写固定的 provider/model | 0.2.2 历史恢复需要真实路由元数据；继承可同时保住模型选择、`contextWindow` 与 `systemPromptUpdate` |
-| `assistant/message` 带空 `stream: []` | 省略 stream | 0.2.2 的 seed 校验要求 settlement 字段；空数组表示没有可回放的流式块 |
-| client 用 `uiWorkspace.openSession` | `ctx.sessions.open` | 0.2.2 已移除 `sessions.open`；view selection 归 `uiWorkspace`，旧宿主仍回退 |
-| 归档时 pending + `sessions.refresh()` | 只等 `sessions.list` 推送 | 归档广播与列表同步是两个通道；主动刷新避免错过一次更新 |
+| seed 继承旧会话的 `request/header` + `request/context` | 手写固定的 provider/model | 0.3.0 历史恢复仍需要真实路由元数据；继承可同时保住模型选择、`contextWindow` 与 `systemPromptUpdate` |
+| `assistant/message` 带空 `stream: []` | 省略 stream | 0.3.0 的 seed 校验仍要求 settlement 字段；空数组表示没有可回放的流式块 |
+| 路由元数据用 `session.requestContext()` | 扫描 `session.events` | 0.3.0 的 `Session` 不再暴露 `.events`；`requestContext()` 由 Store 增量折叠，避免为找最后一条事件复制整段日志 |
+| 当前 preset 用 `agentPresets.composedPreset(agent.ctx)` | 扫描 `agent-preset/selected` 事件 | live 组合是权威来源；0.3.0 的 `Session` 已不暴露 `.events`，事件扫描只保留为旧宿主兜底 |
+| client 用 `uiWorkspace.openSession` | `ctx.sessions.open` | 0.3.0 的 view selection 归 `uiWorkspace`；旧宿主回退 |
+| 归档时 pending + 主动 `sessions.refresh()` | 只等 `sessions.list` 推送 | 归档广播与列表同步是两个通道；主动刷新避免错过一次更新 |
+| `openSession` 失败按有界退避重试 | 一次失败就放弃 / 无限重试 | 0.3.0 在 Session Controller 尚未认识目标时会同步抛错，属可自愈时序；5 次上限避免刷屏 |
+| `opening` / `sweeping` 防重入 | 直接递归重试 | `openSession` 会同步触发 store 更新；不防重入会递归重开同一会话（实测日志爆炸） |
+| 首帧 loading 只建立归档基线 | 把首次归档填充当新归档 | 否则每次页面加载都会为所有历史归档会话触发跳转尝试 |
 | 用 `parentSession` 标记关联 | 服务端维护映射表 | 不引入额外状态，归档与创建可独立重试，client 只读会话数据即可关联 |
 | 先创建新会话、后归档老会话 | 先归档再创建 | 创建失败时老会话仍可用；避免「两个都丢」的最坏情况 |
 | 只有摘要和新会话都成功才归档 | 任何情况下都归档以释放内存 | 归档不可逆；没有摘要就归档等于永久丢弃上下文，且命令不应报告成功 |
-| 归档后的 worktree 清理交给宿主策略 | 插件自行阻止或执行清理 | 0.2.2 的 worktree 服务统一监听归档事件；`retainOnArchive` 是全局配置，插件不应绕过 |
+| 归档后的 worktree 清理交给宿主策略 | 插件自行阻止或执行清理 | 0.3.0 的 worktree 服务统一监听归档事件；`retainOnArchive` 是全局配置，插件不应绕过 |
 | 可选服务用 `ctx.get('compaction')` 读取 | 写进 `inject` / 直接读 `ctx.compaction` | 写进 inject 会让无压缩引擎的 profile 停用插件；直接读未注入属性会被 cordis 拒绝 |
 | 命令声明 `input.hint` | 不声明 input | dsh 客户端只对声明 input 的命令保留参数，否则菜单选择会丢弃 `/fresh <preset>` 的参数 |
 | host 侧显式 attach workspace | 依赖 `agents.create` 自动归属 | host API 不像 client RPC 那样自动 attach，不归属会导致侧栏找不到新会话 |
-| 打开会话失败不重试 | 每次列表更新都重试 | 确定性失败重试只会刷屏，且不会自愈 |
+| 可自愈的打开失败有界重试 | 一次失败就放弃 | 0.3.0 的 `openSession` 在目标尚未进入 Session Controller 时会抛错；先 refresh 再退避重试可自愈，5 次上限避免刷屏 |
 | 阶段结果用字符串 note 拼接 | 结构化错误对象 | 命令返回值只需要给用户看；压缩失败降级、总结/创建失败终止，字符串足够且便于日志排查 |
 
 ## 10. 测试映射
 
-`tests/smoke_test.mjs`（69 条断言）：
+`tests/smoke_test.mjs`（72 条断言）：
 
 | 用例 | 覆盖行为 |
 |---|---|
 | 1 | 全流程：注册、`input` 声明、总结、seed、`request/header`/`request/context` 继承、cwd/preset、`parentSession`、归档、workspace attach、返回 `sessionId` |
-| 1b | `agent-preset/selected` 事件覆盖 header 中的 preset |
+| 1b | `agent-preset/selected` 事件覆盖 header 中的 preset（旧宿主路径） |
+| 1c | 0.3.0 会话形状（无 `.events`）经 `requestContext()` 继承 seed 路由元数据 |
+| 1d | live `composedPreset` 优先于日志/header |
 | 2 | 空上下文：`error`，不创建、不归档 |
-| 2b | 旧会话缺 `request/context`：`error`，不创建、不归档 |
+| 2b | 旧会话缺 `request/context`（accessor 与 events 都没有）：`error`，不创建、不归档 |
 | 3 | 总结失败：`error`、`summarization failed`、旧会话保留 |
 | 4 | 创建失败：`error`、旧会话不归档 |
 | 5 | 无 `workspaceRegistry`：`archive skipped`，仍成功 |
@@ -426,7 +452,7 @@ host                                   client
 | F-06 | 未注入 `ctx.compaction` 时经 `ctx.get` 读取全局引擎 |
 | F-07 | `ctx.get` 失败时 `serviceFor` 兜底仍生效 |
 
-`tests/client_test.mjs`（13 条断言）：
+`tests/client_test.mjs`（19 条断言）：
 
 | 用例 | 覆盖行为 |
 |---|---|
@@ -434,10 +460,13 @@ host                                   client
 | 2 | 归档时子会话尚未同步 → pending 兜底补跳，并主动刷新会话列表 |
 | 3 | 不相关归档不触发跳转 |
 | 4 | `uiWorkspace.openSession` 抛错被吞掉 |
-| 5 | 打开失败后不再无限重试 |
+| 5 | 打开失败按有界退避重试；dispose 后停止 |
+| 5b | 首次 open 因 Session Controller 未就绪抛错，refresh 后重试成功 |
+| 5c | `openSession` 同步更新 store 时不递归重开 |
 | 6 | 旧宿主没有 `uiWorkspace` 时回退 `sessions.open` |
+| 7 | 首帧 loading 后的历史归档填充不触发跳转；之后的新归档仍跳转 |
 
-`tests/cordis_test.mjs`（6 条断言，真实 cordis）：
+`tests/cordis_test.mjs`（7 条断言，真实 cordis 4.2）：
 
 | 用例 | 覆盖行为 |
 |---|---|
@@ -447,3 +476,4 @@ host                                   client
 | 4 | `/fresh` 全流程成功 |
 | 5 | 经 `ctx.get('compaction')` 使用全局引擎并产生 `compacted` note |
 | 6 | 新会话创建、旧会话归档 |
+| 7 | seed 从 `requestContext()` 继承路由元数据 |

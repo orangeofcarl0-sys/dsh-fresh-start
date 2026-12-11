@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/dsh-fresh-start.svg)](https://www.npmjs.com/package/dsh-fresh-start)
 [![npm monthly downloads](https://img.shields.io/npm/dm/dsh-fresh-start.svg?label=monthly%20downloads)](https://www.npmjs.com/package/dsh-fresh-start)
 [![npm total downloads](https://img.shields.io/npm/dt/dsh-fresh-start.svg?label=total%20downloads)](https://www.npmjs.com/package/dsh-fresh-start)
-[![dsh](https://img.shields.io/badge/dsh-0.2.2--rc.5-green)]()
+[![dsh](https://img.shields.io/badge/dsh-0.3.0--alpha.1-green)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 DSH（DeepSeek Harness）的 `/fresh` 命令：**总结当前会话 → 开启继承摘要的新会话（自动跳转）→ 归档老会话**。
@@ -37,7 +37,7 @@ DSH 会把一条会话的完整事件树保留在内存中。会话越大：
 
 ## 安装
 
-要求：**Node.js ≥ 22**，**dsh `0.2.2-rc.5` 及以上（0.2.x 线）**。下文以 `web` profile 为例，请按实际 profile 名替换。
+要求：**Node.js `^24.22.3 || >=26.13.1`**，**dsh `^0.3.0-alpha.1`**。下文以 `web` profile 为例，请按实际 profile 名替换。仍在使用 dsh `0.2.2-rc.5` 的用户请安装插件 `1.8.2`（见 [兼容性](#兼容性)）。
 
 ### 从 npm 安装（推荐）
 
@@ -60,7 +60,7 @@ dsh plugin --profile web update dsh-fresh-start
 > **npm 新版本冷却**：dsh 0.2.1 起，`dsh plugin add` 受 pnpm `minimumReleaseAge` 约束，默认不会选中刚发布的版本。需要立即安装某个版本时用精确版本号：
 >
 > ```sh
-> dsh plugin --profile web add dsh-fresh-start@1.8.2
+> dsh plugin --profile web add dsh-fresh-start@1.8.3
 > ```
 >
 > 插件管理器会把该版本写入 profile 的 `minimumReleaseAgeExclude`，这是预期行为。
@@ -211,16 +211,17 @@ client 插件监听 `archivedSessionIds` 的变化：发现老会话被归档后
 
 ## 兼容性
 
-当前基线：**dsh `0.2.2-rc.5`**，插件版本 **1.8.2**。
+当前基线：**dsh `0.3.0-alpha.1`**，插件版本 **1.8.3**。
 
-- **门禁声明**：`package.json` 的 `engines.dsh` 为 `^0.2.2-rc.5`。dsh 0.2.1 起，只要插件声明了 `engines.dsh`，该范围就**单独决定**兼容性，`peerDependencies` 不再参与门禁比对；不满足时宿主会输出 `skipping profile bundle` 并整体跳过插件。
-- **peer 依赖**：`@deepseek-ai/cordis ^4.1.0`、`@deepseek-ai/dsh-agent-preset-registry ^0.2.2-rc.5`、`@deepseek-ai/dsh-llm ^0.2.2-rc.5`。peer 仍保留，供包管理器解析运行时。
+- **门禁声明**：`package.json` 的 `engines.dsh` 为 `^0.3.0-alpha.1`。dsh 0.2.1 起，只要插件声明了 `engines.dsh`，该范围就**单独决定**兼容性，`peerDependencies` 不再参与门禁比对；不满足时宿主会输出 `skipping profile bundle` 并整体跳过插件。0.3.0 起还支持按 `package@version` + 运行时版本授予精确豁免（`dsh plugin --profile <profile> allow-version`），但兼容性升级应优先发新版本而不是依赖豁免。
+- **peer 依赖**：`@deepseek-ai/cordis ~4.2.0-alpha.4`、`@deepseek-ai/dsh-agent-preset-registry ^0.3.0-alpha.1`、`@deepseek-ai/dsh-llm ^0.3.0-alpha.1`。peer 仍保留，供包管理器解析运行时。
 - **展示元数据**：`exports` 暴露 `./locale/*.json`、`./icon`、`./package.json`；`icon` 顶层字段与 `./icon` 导出都指向 `icon.svg`。宿主 `readPluginMeta` 据此生成 Plugins 页卡片。
 - **client 交付**：`dsh.client.platform: "web"` + `exports["./client"]`，满足浏览器组合脚本的扫描条件。
-- **跳转 API**：0.2.2 的 view selection 走 `ctx.uiWorkspace.openSession`；旧宿主回退 `ctx.sessions.open`。
+- **跳转 API**：0.3.0 的 view selection 走 `ctx.uiWorkspace.openSession`；旧宿主回退 `ctx.sessions.open`。0.3.0 的 `openSession` 在 Session Controller 尚未认识目标会话时会同步抛错，本插件用 pending + 有界退避重试覆盖该时序，并防止 `openSession` 同步更新 store 造成的重入。
 - **配置持久化**：不读写 profile 配置，不声明 `Config`，无密钥持久化需求。
 - **1.8.1 真机验证**：连续两次 `/fresh`、`/fresh minimal`、服务重启后 seed 历史加载、故障注入总结失败路径均通过（隔离 `DSH_HOME` + dsh 0.2.2-rc.1）。
 - **1.8.2 真机验证（rc.5）**：门禁零跳过、client 组合脚本包含插件、Compact-First 调用到引擎；真实模型额度耗尽时正确返回 `summarization failed (...); old session kept (not archived)`，不归档旧会话。另用仅限测试的摘要桩补测 seed 创建、归档、自动跳转与重启后历史加载，均通过。
+- **1.8.3 真机验证（0.3.0-alpha.1）**：隔离 profile 门禁零跳过；真实模型完成 Compact-First（`compacted` / `compaction skipped`）、总结、seed 创建、归档、自动跳转，`/fresh minimal` 与 `/fresh standard` 的参数与 preset 切换生效；重启后 seed 历史正常加载且模型选择继承。实测发现并修复了 0.3.0 的 `Session.events` 移除与 `openSession` 时序竞争。
 
 完整的版本矩阵、门禁规则、升级检查清单与历史验证结论见 [docs/COMPATIBILITY.md](https://github.com/orangeofcarl0-sys/dsh-fresh-start/blob/master/docs/COMPATIBILITY.md)。
 
@@ -231,10 +232,11 @@ client 插件监听 `archivedSessionIds` 的变化：发现老会话被归档后
 | 启动日志没有 `[fresh-start] installed` | 插件被门禁跳过，或未加入 profile bundles | 运行 `dsh --dump-config --profile web`，检查是否有 `skipping profile bundle` 与 `- id: fresh-start` |
 | `pending (waiting for services: agentPresets, workspaceRegistry)` | profile 缺少提供这两个服务的 `@deepseek-ai/dsh-web-app` | 确认 `dsh.profile.bundles` 含 `@deepseek-ai/dsh-web-app`；用完整 profile 初始化，而不是只装 base |
 | `/plugins/dsh-fresh-start/client.js` 返回 404 | 0.2.0 起 client 走组合脚本，裸包路径不再响应 | 检查带 `?rev=` 的组合脚本 URL：`plugins/??…,dsh-fresh-start/client.js,…&rev=<hash>` |
-| `dsh plugin add` 装到旧版本 | pnpm `minimumReleaseAge` 冷却 | 用精确版本 `dsh plugin --profile web add dsh-fresh-start@1.8.2` |
+| `dsh plugin add` 装到旧版本 | pnpm `minimumReleaseAge` 冷却 | 用精确版本 `dsh plugin --profile web add dsh-fresh-start@1.8.3` |
 | `/fresh` 报 `summarization failed`，没有新会话 | 总结失败（provider/model 缺失、上下文超限、模型无文本） | 旧会话未被归档；检查会话模型与上下文大小后重试 |
 | `/fresh <preset>` 被当成裸 `/fresh` 执行 | 旧版命令未声明 `input`，客户端菜单选择丢弃了参数 | 升级到 1.8.1+；确认 `command/run` 的 `args` 非空 |
-| 新会话已创建但界面没有自动跳转 | client 半边未加载，或新会话尚未同步到会话列表 | 确认 Plugins 页 client 已启用；稍等会话列表刷新，或手动打开新会话 |
+| 新会话已创建但界面没有自动跳转 | client 半边未加载，或新会话尚未同步到会话列表 | 确认 Plugins 页 client 已启用；1.8.3 会 pending + 有界重试，稍等或手动打开新会话 |
+| 升级 dsh 0.3.0 后插件整体被跳过 | `engines.dsh` 仍指向 0.2.x | 安装 1.8.3（`^0.3.0-alpha.1`），不要仅授权版本豁免 |
 | 出现两个 `/fresh` | profile 的 `cordis.patch.yml` 手工挂载与 bundle 安装重复 | 删除手工挂载行，只保留插件管理器安装 |
 | `npm publish` 返回 403 | npm 账号启用了 2FA，普通 token 不能直接发布 | 使用带 bypass-2FA 权限的 token，或交互式 OTP 发布 |
 | 安装后 profile 解析不到新版本 | npm registry 可见性有延迟（发布后数分钟） | 等待 `npm view dsh-fresh-start version` 返回新版本后重试 |
@@ -242,15 +244,15 @@ client 插件监听 `archivedSessionIds` 的变化：发现老会话被归档后
 ## 开发与测试
 
 ```sh
-npm install   # 安装 devDependencies：@deepseek-ai/dsh-llm 0.2.2-rc.5、@deepseek-ai/dsh-error 0.2.2-rc.5、@deepseek-ai/cordis 4.1.0
+npm install   # 安装 devDependencies：@deepseek-ai/dsh-llm 0.3.0-alpha.1、@deepseek-ai/dsh-error 0.3.0-alpha.1、@deepseek-ai/cordis 4.2.0-alpha.4
 npm test
 ```
 
-测试不需要构建步骤，直接运行 ESM 源码。当前共 **88 条断言**：
+测试不需要构建步骤，直接运行 ESM 源码。当前共 **98 条断言**：
 
-- `tests/smoke_test.mjs`（69 条）：命令注册与 `input` 声明、全流程、空上下文、总结失败/创建失败不归档、无 `request/context` 时拒绝创建、seed 的 `request/header` / `request/context` 继承、无 `workspaceRegistry` 降级、`parentSession` 标记、不污染 `deriveMessages()`、provider/model 回退、取消中止、header 异常、preset 参数与别名、参数空白裁剪、Compact-First 分支、`ctx.get` 全局压缩与 `serviceFor` 兜底。
-- `tests/client_test.mjs`（13 条）：归档后按 `parentId` 自动跳转、pending 兜底补跳、归档时主动刷新会话列表、`uiWorkspace.openSession` 与旧宿主 `sessions.open` 回退、`sessions.open` 异常吞掉且不无限重试。
-- `tests/cordis_test.mjs`（6 条）：用真实 cordis 验证未 inject 的 `ctx.compaction` 会抛错、`ctx.get('compaction')` 能读取全局引擎、插件激活与 `/fresh` 全流程。
+- `tests/smoke_test.mjs`（72 条）：命令注册与 `input` 声明、全流程、空上下文、总结失败/创建失败不归档、无 `request/context` 时拒绝创建、seed 的 `request/header` / `request/context` 继承、0.3.0 `requestContext()` 访问器、live `composedPreset` 优先、无 `workspaceRegistry` 降级、`parentSession` 标记、不污染 `deriveMessages()`、provider/model 回退、取消中止、header 异常、preset 参数与别名、参数空白裁剪、Compact-First 分支、`ctx.get` 全局压缩与 `serviceFor` 兜底。
+- `tests/client_test.mjs`（19 条）：归档后按 `parentId` 自动跳转、pending 兜底补跳、归档时主动刷新会话列表、0.3.0 `openSession` 首次抛错后的有界重试、重入保护（openSession 同步更新 store）、首帧 loading 不计入新归档、`uiWorkspace.openSession` 与旧宿主 `sessions.open` 回退、`sessions.open` 异常吞掉且不无限重试。
+- `tests/cordis_test.mjs`（7 条）：用真实 cordis 4.2 验证未 inject 的 `ctx.compaction` 会抛错、`ctx.get('compaction')` 能读取全局引擎、插件激活与 `/fresh` 全流程、seed 从 `requestContext()` 继承路由。
 
 项目结构：
 
@@ -272,7 +274,7 @@ dsh-fresh-start/
 npm publish     # prepublishOnly 会自动执行 npm test
 ```
 
-发布物由 `files` 白名单控制，只包含运行所需文件（当前实测 **10 个文件**，约 32 kB 压缩包 / 87 kB 解压后；`docs/` 与 `tests/` 不会进入安装包）：
+发布物由 `files` 白名单控制，只包含运行所需文件（当前实测 **10 个文件**，约 34 kB 压缩包 / 94 kB 解压后；`docs/` 与 `tests/` 不会进入安装包）：
 
 ```text
 lib/index.js  lib/client.js  cordis.patch.yml  locale/en.json  locale/zh.json
