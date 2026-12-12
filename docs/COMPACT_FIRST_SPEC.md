@@ -3,9 +3,9 @@
 | 项 | 值 |
 |---|---|
 | 状态 | Implemented（v1.2.9 起） |
-| 规范版本 | 1.4（2026-12-12 复核 dsh 0.3.0-alpha.1） |
+| 规范版本 | 1.5（2026-12-12 复核 dsh 0.3.0-rc.1） |
 | 首次实现 | 1.2.9（2026-08-22） |
-| 适用插件版本 | 1.2.9 – 1.8.3 |
+| 适用插件版本 | 1.2.9 – 1.8.4 |
 | 目标读者 | 维护者、DSH 宿主集成方、测试与运维 |
 | 关联文档 | [README](../README.md)、[ARCHITECTURE.md](ARCHITECTURE.md)、[COMPATIBILITY.md](COMPATIBILITY.md) |
 
@@ -253,3 +253,4 @@ async function tryCompact(
 | 1.2 | 2026-11-09 | 修复服务读取：改用 `ctx.get('compaction')`（直接读 `ctx.compaction` 在未 inject 时会抛错，导致兜底不执行）；补充 F-06/F-07 测试映射 |
 | 1.3 | 2026-11-19 | 复核 dsh 0.2.2-rc.5：`compactNow(agent, signal, commandId)`、`ctx.get('compaction')` 与 `serviceFor` 兜底均未变；更新适用版本 |
 | 1.4 | 2026-12-12 | 复核 dsh 0.3.0-alpha.1：`compactNow(agent, signal, sourceCommandId?)`、`ctx.get('compaction')`、`CompactionResult.shadowedSeqs` 与 `serviceFor` 兜底均未变；真实模型实测 `compacted` / `compaction skipped` 两条 note 路径；更新适用版本与测试数 |
+| 1.5 | 2026-12-12 | 复核 dsh 0.3.0-rc.1：`dsh-compaction` / `dsh-compaction-basic` 源码与上一版一致，接口未变；宿主端到端实测 `compacted`（shadowed 4 nodes）与 `compaction skipped (manual compaction could not produce a smaller summary)` 两条路径；更新适用版本 |

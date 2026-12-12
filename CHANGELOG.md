@@ -7,6 +7,32 @@
 - 日期格式：`YYYY-MM-DD`
 - 兼容基线、门禁规则与升级检查清单见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)
 
+## [1.8.4] - 2026-12-12
+
+适配 dsh `0.3.0-rc.1`。rc.1 是 alpha.1 之后的小更新，**插件代码零改动**；声明、测试依赖与文档同步。
+
+### 变更
+
+- `engines.dsh` 升至 `^0.3.0-rc.1`；peers 改为 `@deepseek-ai/cordis ~4.2.0`、`@deepseek-ai/dsh-agent-preset-registry ^0.3.0-rc.1`、`@deepseek-ai/dsh-llm ^0.3.0-rc.1`；devDeps 改为 cordis 4.2.0、dsh-error/dsh-llm 0.3.0-rc.1。
+- alpha.1 宿主继续使用 1.8.3；dsh 0.2.2-rc.5 继续使用 1.8.2。
+- rc.1 官方变化：移除实验性 `@deepseek-ai/dsh-client-ui-rewind` bundle、`ctx.rewind` 服务与 `rewind` Remote；新增 `conversation.session.panel.activity.item.actions` slot；`dsh-cua` 新增 `blockAnimations`；cordis / schemastery 依赖稳定化。本插件均不涉及。
+- 逐包比对 20 个相关包：源码与 API 文件与 alpha.1 一致，仅 `package.json` 版本号与生成的 `RemoteErrorDetailsMap`（移除 `rewind/in-flight`）不同。`compactNow(agent, signal, sourceCommandId?)`、`requestContext()`、`composedPreset()`、`agents.create` 的 seed 校验、`uiWorkspace.openSession`、`sessions.refresh`、`archiveSession` 均未变。
+
+### 测试
+
+- 98 条断言（72 smoke + 19 client + 7 cordis）ALL PASS；clean install 使用 cordis 4.2.0 + dsh 0.3.0-rc.1，不需要 `--legacy-peer-deps`。
+- 隔离 web profile（default web template + tarball 安装）：门禁零跳过、`[fresh-start] installed: /fresh command registered`；client 组合脚本包含 `dsh-fresh-start/client.js`，服务端 bundle 含 `RETRY_DELAYS_MS`。
+- 本机 7866 代理未运行，改用本地 mock OpenAI-compatible 端点完成真实宿主 + 真实 Web UI 的端到端：
+  - `/fresh`：Compact-First `compacted (shadowed 4 surface nodes)`、总结 88 chars、新会话创建、旧会话归档、自动跳转；
+  - 新会话 header 的 `parentSession` 指向旧会话、`agentPreset: "standard"`；workspace `archivedSessionIds` 含旧会话；
+  - `/fresh minimal`：`compaction skipped (manual compaction could not produce a smaller summary)`、新会话 `agentPreset: "minimal"`、再次归档与自动跳转；
+  - 冷启动后最新 seed 会话历史正常加载，模式为极简、模型仍为 `mock/mock-model`。
+- 生产 `web` profile（1.8.3）在 rc.1 下 `--dump-config` 包含 `- id: fresh-start`，不再跳过；`dsh-better-sidebar`、`dsh-large-proj-perf`、`dsh-plugin-message-edit`、`dsh-rules-manager` 四个第三方 bundle 仍因 0.2.x 声明被跳过。
+
+### 文档
+
+- README/ARCHITECTURE/COMPATIBILITY/COMPACT_FIRST_SPEC 更新到 1.8.4 与 0.3.0-rc.1；补充 rc.1 变更、逐包比对结论、mock 端到端结果与生产 profile 现状。
+
 ## [1.8.3] - 2026-12-12
 
 适配 dsh `0.3.0-alpha.1`（跨越 0.2.2-rc.5 → 0.2.3-alpha.1～4 的升级指南）。本次不是零改动：0.3.0 的会话数据层重构与 client 时序变化需要插件代码适配。
