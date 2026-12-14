@@ -7,6 +7,36 @@
 - 日期格式：`YYYY-MM-DD`
 - 兼容基线、门禁规则与升级检查清单见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)
 
+## [1.8.5] - 2026-12-15
+
+适配 dsh `0.3.0-rc.2`。rc.2 是 rc.1 之后的小更新，**插件代码零改动**；声明、测试依赖与文档同步。
+
+### 变更
+
+- `engines.dsh` 升至 `^0.3.0-rc.2`；peers 改为 `@deepseek-ai/cordis ~4.2.0`、`@deepseek-ai/dsh-agent-preset-registry ^0.3.0-rc.2`、`@deepseek-ai/dsh-llm ^0.3.0-rc.2`；devDeps 改为 dsh-error/dsh-llm 0.3.0-rc.2（cordis 4.2.0 不变）。
+- rc.1 基线保留在 1.8.4；dsh 0.3.0-alpha.1 用 1.8.3；dsh 0.2.2-rc.5 用 1.8.2。
+- rc.2 官方变化：
+  - Computer Use 移出实验组：`@deepseek-ai/dsh-cua-bundle` 退役，改为内置插件配置 `ui-cua.enabled`（默认关闭）；`dsh-app-boot` 启动时用 `migrateCuaBundle()` 自动迁移旧 profile，`dsh-web-app` 新增 `cua.patch.yml`（`ui-cua` / `cua-runtime` 行）。`v0.3.0-rc.2` 的 `make clean` 指南只涉及源码构建产物清理。
+  - `dsh-agent-loop` 的废弃 `Config.agents` 由「任何值校验失败」改为「忽略并告警」；本插件不配置该字段，只调用 `ctx.agents.create`。
+  - `dsh-api-session-controller` 的 `projection-store.ts` 仅注释路径变化，无行为变化。
+- 逐包比对相关包：`dsh-app-boot`（除 CUA 迁移外）、`dsh-agent-preset-registry`、`dsh-session`、`dsh-session-data(-persisted)`、`dsh-session-store`、`dsh-agent`、`dsh-commands`、`dsh-cmdline`、`dsh-compaction(-basic)`、`dsh-llm`、`dsh-client-ui-session/workspace/commands`、`dsh-workspace`、`dsh-api-workspace-controller` 源码/API 均未变；`dsh-agent-preset` 仅文档变化。
+
+### 测试
+
+- 98 条断言（72 smoke + 19 client + 7 cordis）ALL PASS；clean install 使用 cordis 4.2.0 + dsh 0.3.0-rc.2，不需要 `--legacy-peer-deps`。
+- 隔离 web profile（default web template + tarball 安装）：门禁零跳过、`[fresh-start] installed: /fresh command registered`；client 组合脚本包含 `dsh-fresh-start/client.js`，服务端 bundle 含 `RETRY_DELAYS_MS`。
+- 本机 7866 代理未运行，改用本地 mock OpenAI-compatible 端点完成真实宿主 + 真实 Web UI 的端到端：
+  - `/fresh`：Compact-First `compacted (shadowed 4 surface nodes)`、总结 88 chars、新会话创建、旧会话归档、自动跳转；
+  - 新会话 header：`parentSession` 指向旧会话、`agentPreset: "standard"`；workspace `archivedSessionIds` 含旧会话；
+  - `/fresh minimal`：`compaction skipped (manual compaction could not produce a smaller summary)`、新会话 `agentPreset: "minimal"`、再次归档与自动跳转；
+  - 冷启动后最新 seed 会话历史正常加载（首次投影约数秒），模式为极简、模型仍为 `mock/mock-model`。
+- 另用 OpenCode Go 真实模型 `opencode-go/deepseek-v4.1-flash` 在隔离 web profile 复测 `/fresh`：首轮真实回复正常；`/fresh` 完成 `compacted (shadowed 4 surface nodes)`、真实摘要 223 chars、seed 创建、归档与自动跳转；新会话 `request/context` 继承 `opencode-go/deepseek-v4.1-flash` / `contextWindow: 1000000`，Web UI 渲染真实摘要。
+- 生产 `web` profile（1.8.4）在 rc.2 下 `--dump-config` 包含 `- id: fresh-start`，无跳过；组合树新增 `ui-cua` / `cua-runtime` 行；四个第三方 bundle 仍因 0.2.x 声明被跳过。
+
+### 文档
+
+- README/ARCHITECTURE/COMPATIBILITY/COMPACT_FIRST_SPEC 更新到 1.8.5 与 0.3.0-rc.2；补充 CUA 包迁移、agent-loop 配置变化、逐包比对结论与 rc.2 端到端结果。
+
 ## [1.8.4] - 2026-12-12
 
 适配 dsh `0.3.0-rc.1`。rc.1 是 alpha.1 之后的小更新，**插件代码零改动**；声明、测试依赖与文档同步。

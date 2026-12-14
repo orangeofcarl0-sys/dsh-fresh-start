@@ -3,9 +3,9 @@
 | 项 | 值 |
 |---|---|
 | 状态 | Implemented（v1.2.9 起） |
-| 规范版本 | 1.5（2026-12-12 复核 dsh 0.3.0-rc.1） |
+| 规范版本 | 1.6（2026-12-15 复核 dsh 0.3.0-rc.2） |
 | 首次实现 | 1.2.9（2026-08-22） |
-| 适用插件版本 | 1.2.9 – 1.8.4 |
+| 适用插件版本 | 1.2.9 – 1.8.5 |
 | 目标读者 | 维护者、DSH 宿主集成方、测试与运维 |
 | 关联文档 | [README](../README.md)、[ARCHITECTURE.md](ARCHITECTURE.md)、[COMPATIBILITY.md](COMPATIBILITY.md) |
 
@@ -254,3 +254,4 @@ async function tryCompact(
 | 1.3 | 2026-11-19 | 复核 dsh 0.2.2-rc.5：`compactNow(agent, signal, commandId)`、`ctx.get('compaction')` 与 `serviceFor` 兜底均未变；更新适用版本 |
 | 1.4 | 2026-12-12 | 复核 dsh 0.3.0-alpha.1：`compactNow(agent, signal, sourceCommandId?)`、`ctx.get('compaction')`、`CompactionResult.shadowedSeqs` 与 `serviceFor` 兜底均未变；真实模型实测 `compacted` / `compaction skipped` 两条 note 路径；更新适用版本与测试数 |
 | 1.5 | 2026-12-12 | 复核 dsh 0.3.0-rc.1：`dsh-compaction` / `dsh-compaction-basic` 源码与上一版一致，接口未变；宿主端到端实测 `compacted`（shadowed 4 nodes）与 `compaction skipped (manual compaction could not produce a smaller summary)` 两条路径；更新适用版本 |
+| 1.6 | 2026-12-15 | 复核 dsh 0.3.0-rc.2：`dsh-compaction` / `dsh-compaction-basic` 源码仍与上一版一致，接口未变；rc.2 宿主端到端再次实测 `compacted` 与 `compaction skipped (...)` 两条路径；另用 OpenCode Go 真实模型 `deepseek-v4.1-flash` 复测 `/fresh`，`compacted (shadowed 4 surface nodes)` 并生成真实摘要；更新适用版本 |
