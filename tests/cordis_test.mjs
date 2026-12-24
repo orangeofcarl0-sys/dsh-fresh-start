@@ -46,14 +46,24 @@ root.provide('agentPresets', {
   serviceFor: () => void 0,
 })
 root.provide('agents', {
-  create: async (options) => {
-    created = options
-    return { agent: { id: options.sessionId } }
+  create: async () => { throw new Error('agents.create must not be used for seed sessions') },
+  createFromData: async (data, options = {}) => {
+    created = { sessionId: data.sessionId, meta: data.meta, seed: data.seed, ...options }
+    return { agent: { id: data.sessionId } }
   },
 })
 root.provide('workspaceRegistry', {
   archiveSession: async (id) => { archived.push(id) },
   resolveByPath: async () => ({ attachSession: async () => {} }),
+})
+root.provide('sessionData', {
+  create: async (sessionId, meta, options = {}) => ({
+    sessionId,
+    meta,
+    seed: options.seed,
+    signal: options.signal,
+    close: async () => {},
+  }),
 })
 root.provide('llm', {
   stream: () => (async function* () {

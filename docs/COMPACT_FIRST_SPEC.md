@@ -3,9 +3,9 @@
 | 项 | 值 |
 |---|---|
 | 状态 | Implemented（v1.2.9 起） |
-| 规范版本 | 1.8（2026-12-24 复核 dsh 0.3.0-rc.5） |
+| 规范版本 | 1.9（2026-12-24 复核 dsh 0.4.0-alpha.1） |
 | 首次实现 | 1.2.9（2026-08-22） |
-| 适用插件版本 | 1.2.9 – 1.8.7 |
+| 适用插件版本 | 1.2.9 – 1.8.8 |
 | 目标读者 | 维护者、DSH 宿主集成方、测试与运维 |
 | 关联文档 | [README](../README.md)、[ARCHITECTURE.md](ARCHITECTURE.md)、[COMPATIBILITY.md](COMPATIBILITY.md) |
 
@@ -257,3 +257,4 @@ async function tryCompact(
 | 1.6 | 2026-12-15 | 复核 dsh 0.3.0-rc.2：`dsh-compaction` / `dsh-compaction-basic` 源码仍与上一版一致，接口未变；rc.2 宿主端到端再次实测 `compacted` 与 `compaction skipped (...)` 两条路径；另用 OpenCode Go 真实模型 `deepseek-v4.1-flash` 复测 `/fresh`，`compacted (shadowed 4 surface nodes)` 并生成真实摘要；更新适用版本 |
 | 1.7 | 2026-12-16 | 复核 dsh 0.3.0-rc.3：`dsh-compaction` / `dsh-compaction-basic` 源码仍与上一版一致，接口未变；rc.3 隔离宿主端到端实测 `compacted (shadowed 4 surface nodes)` 与 `compaction skipped (manual compaction could not produce a smaller summary)` 两条路径（`/fresh minimal`、`/fresh chat`）；OpenCode Go 真实模型 `deepseek-v4.1-flash` 复测 `/fresh` 再次命中 `compacted` 并生成 187 chars 真实摘要；更新适用版本 |
 | 1.8 | 2026-12-24 | 复核 dsh 0.3.0-rc.5（跨越 rc.4、rc.5）：`dsh-compaction` / `dsh-compaction-basic` 源码仍与上一版一致，接口未变；隔离宿主端到端实测 `compacted (shadowed 4 surface nodes)`（标准模式）与 `compaction skipped (manual compaction could not produce a smaller summary)`（`/fresh minimal`）两条路径；OpenCode Go 真实模型 `deepseek-v4.1-flash` 复测 `/fresh` 再次命中 `compacted` 并生成 67 chars 真实摘要；更新适用版本 |
+| 1.9 | 2026-12-24 | 复核 dsh 0.4.0-alpha.1：`compactNow(agent, signal, sourceCommandId?)` 与 `CompactionResult`（`shadowedSeqs` / `shadowedRange` / `shadowedTokenCount` / `summarySeq`）未变；`dsh-compaction-basic` 内部新增 recent-messages 引用、摘要工具结果裁剪、`minSummaryTokens`、模型级 `maxPressureFailures` 与摘要失败回退等策略，`dsh-llm` 会按上下文窗口自动压低输出上限，属引擎内部增强，不改变本插件读取接口；隔离宿主端到端实测 `compacted (shadowed 5 surface nodes)`（标准模式）与 `compaction skipped (manual compaction could not produce a smaller summary)`（`/fresh minimal`）两条路径；OpenCode Go 真实模型 `deepseek-v4.1-flash` 复测 `/fresh` 再次命中 `compacted` 并生成 103 chars 真实摘要；更新适用版本 |

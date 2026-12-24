@@ -26,7 +26,7 @@ function makeCtx({
   globalCompaction = null, compactionGetterThrows = false, getThrows = false,
   composedPreset = null,
 } = {}) {
-  const recorded = { registered: [], created: [], archived: [], llmOptions: [], resolveByPath: [], attached: [] }
+  const recorded = { registered: [], created: [], dataCreated: [], archived: [], llmOptions: [], resolveByPath: [], attached: [] }
   const ctx = {
     agentPresets: {
       serviceFor: () => compactEngine,
@@ -37,11 +37,33 @@ function makeCtx({
       },
       mount: async () => {},
     },
+    // 0.4.0：seed 会话必须先经 sessionData.create 生成数据，再交给 createFromData。
+    sessionData: {
+      create: async (sessionId, meta, options = {}) => {
+        const data = {
+          sessionId,
+          meta,
+          seed: options.seed,
+          signal: options.signal,
+          close: async () => {},
+        }
+        recorded.dataCreated.push({ sessionId, meta, options })
+        return data
+      },
+    },
     agents: {
-      create: async (options) => {
+      create: async () => { throw new Error('agents.create must not be used for seed sessions') },
+      createFromData: async (data, options = {}) => {
         if (createError) throw createError
-        recorded.created.push(options)
-        return { agent: { id: options.sessionId } }
+        recorded.created.push({
+          sessionId: data.sessionId,
+          meta: data.meta,
+          seed: data.seed,
+          agentOptions: options.agentOptions,
+          setup: options.setup,
+          signal: options.signal,
+        })
+        return { agent: { id: data.sessionId } }
       },
     },
     commands: {
@@ -117,7 +139,7 @@ function makeInvocation() {
   check('full flow success', result.kind === 'success', `kind=${result.kind}`)
   check('llm.stream called', recorded.llmOptions.length === 1)
   check('llm messages include instruction', recorded.llmOptions[0].messages.at(-1).content[0].text.includes('Summarize'))
-  check('new session seeded with summary', recorded.created.length === 1 && recorded.created[0].seed?.[8]?.data?.message?.content?.[0]?.text?.includes('SUMMARY CONTENT'))
+  check('new session seeded with summary via sessionData.create + createFromData', recorded.dataCreated.length === 1 && recorded.created.length === 1 && recorded.created[0].seed?.[8]?.data?.message?.content?.[0]?.text?.includes('SUMMARY CONTENT'))
   check('seed has full turn (non-blank)', recorded.created[0].seed?.[3]?.type === 'turn/start' && recorded.created[0].seed?.[10]?.type === 'turn/end')
   check('seed assistant message has surfaceOp append', recorded.created[0].seed?.[8]?.surfaceOp === 'append')
   check('seed request header inherits route',

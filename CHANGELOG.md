@@ -7,6 +7,39 @@
 - 日期格式：`YYYY-MM-DD`
 - 兼容基线、门禁规则与升级检查清单见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)
 
+## [1.8.8] - 2026-12-24
+
+适配 dsh `0.4.0-alpha.1`（大更新）。**宿主侧创建链路已按新契约改造**；client 代码零改动；声明、测试依赖与文档同步。
+
+### 变更
+
+- **0.4.0 破坏点适配**：`dsh-agent` 的 `ctx.agents.create()` 只创建空会话，传入 `seed` / `isSeeded` / `inheritedEventCount` / `parentSource` 会抛 `HarnessError`（`AGENT_INVALID_OPTIONS`）。插件改为先用 `ctx.sessionData.create(sessionId, meta, { seed, signal })` 写入 header（`cwd` / `agentPreset` / `parentSession`）与 seed 事件，再把可写数据交给 `ctx.agents.createFromData(data, { agentOptions, setup, signal })` 启动 Agent；`inject` 加入 `sessionData`。交接前取消时主动关闭数据；交接后由宿主 registry/factory 清理。
+- `engines.dsh` 升至 `^0.4.0-alpha.1`；peers 改为 `@deepseek-ai/cordis ~4.2.2-alpha.3`、`@deepseek-ai/dsh-agent-preset-registry ^0.4.0-alpha.1`、`@deepseek-ai/dsh-llm ^0.4.0-alpha.1`；devDeps 改为 cordis 4.2.2-alpha.3、dsh-error/dsh-llm 0.4.0-alpha.1。
+- rc.5/rc.4/rc.3 基线保留在 1.8.7；rc.2 用 1.8.5；rc.1 用 1.8.4；0.3.0-alpha.1 用 1.8.3；0.2.2-rc.5 用 1.8.2。
+- 0.4.0-alpha.1 变化（逐包比对 pristine 0.3.0-rc.5 与 0.4.0-alpha.1 安装树，`dsh` 包内 `docs/upgrade-guide/v0.4.0-alpha.1` 共 11 篇指南）：
+  - **Agent**：创建接口拆分为 `create()` / `createFromData()` / `resume()`；`agent/request-error` 由 `agent/request-finish` 取代；新增 `agent/paused` / `agent/resumed`、`Agent.wake()`、initiator scope；移除 `agentCarrier` 导出（改用 `scopeTarget(agent, agent)`）。
+  - **LLM**：按上下文窗口自动压低请求输出上限（至少 1024；`max-tokens` finish 可带 `maxTokens`），新增 `traceId` 诊断字段；`ctx.llm.stream` 接口未变。
+  - **Compaction**：`compactNow(agent, signal, sourceCommandId?)` 与 `CompactionResult` 未变；`dsh-compaction-basic` 内部新增 recent-messages 引用、`quoteRatio`/`quoteTokens`、`summaryToolResultLimits`、`minSummaryTokens`、`maxSummaryOmissions`、`maxPressureFailures`，默认摘要模型失败时尝试当前选中模型。
+  - **Cordis 4.2.2-alpha.3**：关联服务键从 `.` 改为 `:`（本版仍静默归一化）；`ctx.on/once` 第三参数不再接受 boolean 简写。本插件不声明 associated key、不直接注册事件，`ctx.get('compaction')` 不受影响。
+  - **Workspace / Session**：workspace 存储升级到 v3（`environments`、`defaultEnvironmentId`，移除 `Workspace.path` / `status()`），`resolveByPath` 按主目录匹配、`attachSession` 拒绝被其他 workspace 占用的会话；`dsh-session` 新增 `environment/change`，保留退役 `tool-workflow/*` 读取；`requestHeader()` / `requestContext()` / `deriveMessages()` 与 seed 校验未变。
+  - **包集合与功能**：新增 `dsh-auxiliary-model`、`dsh-client-ui-code-viewer`、`dsh-client-ui-worktree`、`dsh-exec-host-policy`、`dsh-progress-updates`、`dsh-session-environment`；移除 workflow/ralph/exec-host 相关 8 个包；Web 端移除 `newFilePreview` 开关与 workflow 节点，并在有 `profileContext.runtimeVersion` 时启用 telemetry；`pi-ai` 1.11 移除 57 个模型、下调 30 个模型容量并移除 2 个 reasoning 档位（`opencode-go/deepseek-v4.1-flash` 未受影响）。
+  - **Client 链路**：`UiWorkspace.openSession`、`workspaces.list.archivedSessionIds`、`sessions.list.byId[].parentId`、`sessions.refresh()` 保留；`lib/client.js` 无改动。
+
+### 测试
+
+- 98 条断言（72 smoke + 19 client + 7 cordis）ALL PASS；clean install 解析 cordis 4.2.2-alpha.3 + dsh 0.4.0-alpha.1，不需要 `--legacy-peer-deps`；smoke/cordis mock 改为验证 `sessionData.create` → `agents.createFromData`。
+- 隔离 web profile（default web template + tarball 安装）：门禁零跳过、`[fresh-start] installed: /fresh command registered`；真实宿主 + 真实 Web UI：
+  - `/fresh`：`compacted (shadowed 5 surface nodes)`、总结 58 chars、新会话创建并归属 workspace v3（`parentSession` 指向旧会话、`agentPreset: "standard"`）、旧会话归档、自动跳转；
+  - `/fresh minimal`：`compaction skipped (manual compaction could not produce a smaller summary)`、新会话为极简模式、再次归档与自动跳转；
+  - 故障注入（mock 返回 500）：`compaction skipped (...); summarization failed (500: ...); old session kept (not archived)`，旧会话保留且未归档；
+  - 冷启动后最新 seed 会话历史正常加载（首次投影约数秒），显示极简模式、`Mock Model` 与持久化的失败命令记录。
+- 另用 OpenCode Go 真实模型 `opencode-go/deepseek-v4.1-flash` 在隔离 web profile 复测 `/fresh`：首轮真实回复正常；`/fresh` 完成 `compacted (shadowed 5 surface nodes)`、真实摘要 103 chars、seed 创建、归档与自动跳转；Web UI 渲染真实摘要，模型显示 `DeepSeek V4.1 Flash`。
+- 验证时生产 `web` profile 仍为 1.8.7，0.4.0-alpha.1 启动会因 `engines.dsh: ^0.3.0-rc.5` 等旧声明跳过本插件与若干第三方 bundle；运行中的生产 `dsh web`（PID 61488，`127.0.0.1:3080`，2026-12-24 16:00:02 启动）未重启。待发布后按「push、发布、拉回」流程安装 1.8.8。
+
+### 文档
+
+- README/ARCHITECTURE/COMPATIBILITY/COMPACT_FIRST_SPEC 更新到 1.8.8 与 0.4.0-alpha.1；记录新创建链路、0.4.0 变化清单、逐包比对结论、mock/真实模型端到端结果与 workspace v3 影响。
+
 ## [1.8.7] - 2026-12-24
 
 适配 dsh `0.3.0-rc.5`（跨越 rc.4 与 rc.5 两个小版本，核心 API 零改动）。**插件代码零改动**；声明、测试依赖与文档同步。

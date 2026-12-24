@@ -1,6 +1,6 @@
 # 架构与实现
 
-> 适用版本：dsh-fresh-start `1.8.7`，dsh `0.3.0-rc.5`。
+> 适用版本：dsh-fresh-start `1.8.8`，dsh `0.4.0-alpha.1`。
 > 本文描述内部实现与设计取舍；安装、使用与排障见 [README](../README.md)，版本兼容性见 [COMPATIBILITY.md](COMPATIBILITY.md)。
 
 ## 目录
@@ -34,13 +34,15 @@
 │   ├─ commands.register({ name: 'fresh', handler })              │
 │   ├─ agentPresets   ← dsh-agent-preset-registry                 │
 │   ├─ agents         ← dsh-agent                                 │
+│   ├─ sessionData    ← dsh-session-data-persisted                │
 │   ├─ workspaceRegistry ← dsh-workspace                          │
 │   ├─ compaction     ← dsh-compaction-basic（全局服务，可选）     │
 │   └─ llm            ← dsh-llm                                   │
 │                                                                 │
 │  /fresh: parse → compact → summarize → create → archive         │
 └───────────────────────────────┬─────────────────────────────────┘
-                                │ agents.create({ meta.parentSession })
+                                │ sessionData.create(seed, meta) →
+                                │ agents.createFromData(data)
                                 ▼
 ┌─ dsh Web（浏览器）───────────────────────────────────────────────┐
 │                                                                 │
@@ -57,11 +59,11 @@
 
 ```js
 export const name = 'dsh-fresh-start'
-export const inject = ['commands', 'agentPresets', 'agents', 'workspaceRegistry', 'llm']
+export const inject = ['commands', 'agentPresets', 'agents', 'sessionData', 'workspaceRegistry', 'llm']
 export function apply(ctx) { … }
 ```
 
-- `inject` 声明依赖的五个服务；宿主在服务就绪后才会激活插件。
+- `inject` 声明依赖的六个服务；宿主在服务就绪后才会激活插件。`sessionData` 由 base bundle 的 `dsh-session-data-persisted` 提供，0.4.0 起创建带 seed 的会话必须经过它。
 - 命令注册额外声明 `input: { hint: 'preset (optional)' }`。dsh 客户端只对声明了 `input` 的命令保留 `/fresh <preset>` 后面的参数；未声明时菜单选择会丢弃参数并直接执行裸 `/fresh`。
 - `apply` 通过 `ctx.effect` 注册命令与清理逻辑：
 
@@ -188,23 +190,21 @@ return `compacted (shadowed ${count} surface nodes)`
 
 ```js
 newSessionId = `session-${randomUUID()}`
-
-await ctx.agents.create({
-  sessionId: newSessionId,
-  ...(seed === undefined ? {} : { seed }),
-  meta: {
-    ...(cwd !== undefined ? { cwd } : {}),
-    ...(resolvedPreset !== undefined ? { agentPreset: resolvedPreset } : {}),
-    parentSession: oldId,
-  },
-  agentOptions: {},
-  setup,
-})
+// preset 先 resolve，setup 挂载；失败降级默认 preset
+const meta = {
+  ...(cwd !== undefined ? { cwd } : {}),
+  ...(resolvedPreset !== undefined ? { agentPreset: resolvedPreset } : {}),
+  parentSession: oldId,
+}
+const data = await ctx.sessionData.create(newSessionId, meta, { seed, signal })
+await ctx.agents.createFromData(data, { agentOptions: {}, setup, signal })
 ```
 
+- **0.4.0 契约**：`ctx.agents.create()` 只创建空会话；一旦传入 `seed`、`isSeeded`、`inheritedEventCount` 或 `parentSource` 会抛 `AGENT_INVALID_OPTIONS`。带历史的新会话必须先由 `ctx.sessionData.create(id, meta, { seed, signal })` 产出可写 `SessionData`，再交给 `ctx.agents.createFromData(data, { agentOptions, setup, signal })`。
+- **数据所有权**：`sessionData.create` 返回的数据由插件持有；若 `signal` 在交接前已取消，插件主动 `data.close()` 并抛出取消错误。一旦调用 `createFromData`，所有权即转移，创建失败也由 agent registry/factory 负责关闭，插件不能重复关闭。
 - **preset**：先 `agentPresets.resolve(preset)` 得到规范 id，再通过 `setup(agentCtx)` 调用 `agentPresets.mount(agentCtx, id)`。resolve/mount 失败时记录日志并降级为默认 preset（`resolvedPreset = undefined`，`setup` 为空函数）。
-- **seed**：只有摘要成功且旧会话有可用路由元数据（`requestContext()` 或 `request/context` 事件）才进入此阶段，因此实际总会生成 seed；`createSeededSession` 内部仍保留 `summary === null` 的防御分支。
-- **parentSession**：始终写入老会话 id，供 client 侧关联。
+- **seed**：只有摘要成功且旧会话有可用路由元数据（`requestContext()` 或 `request/context` 事件）才进入此阶段，因此实际总会生成 seed。
+- **parentSession**：始终写入数据 header（`meta.parentSession`），供 client 侧关联。
 - **agentOptions**：空对象，沿用宿主默认行为。
 
 创建成功后调用 `attachToWorkspace(ctx, cwd, newSessionId)`：
@@ -260,7 +260,7 @@ archived <oldId> | archive skipped (…) | archive FAILED (…)
 | 5 | `user/message` | `content: [总结请求]`, `source.kind = 'user'`, `surfaceOp: 'append'` | 构成用户侧开场 |
 | 6 | `request/header` | `header.config = { provider, model }`, `reason: 'initial'` | 重建该轮请求；继承旧会话真实路由 |
 | 7 | `request/context` | `{ provider, model, contextWindow?, systemPromptUpdate? }` | 模型路由元数据；缺失会导致历史加载卡住 |
-| 8 | `assistant/message` | `message.content: [摘要]`, `message.source.kind = 'model'`, `stream: []`, `surfaceOp: 'append'` | 摘要作为助手回复；`stream` 是 0.2.2+ seed 校验必需 |
+| 8 | `assistant/message` | `message.content: [摘要]`, `message.source.kind = 'model'`, `stream: []`, `surfaceOp: 'append'` | 摘要作为助手回复；`stream` 是 0.2.2+ seed 校验必需（0.4.0 未变） |
 | 9 | `step/end` | `{ turn: 1, step: 1 }` | 轮次结构完整 |
 | 10 | `turn/end` | `reason: { kind: 'completed' }` | 完成态，历史加载正常 |
 
@@ -268,7 +268,7 @@ archived <oldId> | archive skipped (…) | archive FAILED (…)
 
 - 所有 `data` 必须是 JSON 可序列化的；`session.append` 会拒绝不可序列化事件。
 - `user/message` 与 `assistant/message` 必须带 `surfaceOp: 'append'`，才会进入 surface 投影。
-- `assistant/message` 必须带 `turn`、`step` 与 `stream` 数组（0.2.2 起 `assertAssistantSettlementShape`，0.3.0 未变）。
+- `assistant/message` 必须带 `turn`、`step` 与 `stream` 数组（0.2.2 起 `assertAssistantSettlementShape`，0.3.0/0.4.0 未变）。
 - 必须构成完整的 `turn/start → step/start → … → step/end → turn/end`，否则历史栏会判定为空会话或渲染出「只有用户消息、没有助手回复」的异常轮次。
 - 必须带 `request/header` 与 `request/context`，且使用旧会话的真实 provider/model；缺失时 0.2.2 会报 `历史加载失败：Maximum call stack size exceeded` 或停在「载入历史」，0.3.0 同样依赖它们重建该轮请求。
 
@@ -345,7 +345,7 @@ finally { opening.delete(parentId) }
 ```text
 host                                   client
  │                                       │
- │ agents.create(meta.parentSession=old) │
+ │ sessionData.create + createFromData    │
  │──────────────────────────────────────►│  sessions.list 中出现
  │                                       │  { id: new, parentId: old }
  │ archiveSession(old)                   │
@@ -383,7 +383,8 @@ host                                   client
 | `ctx.agentPresets.serviceFor(agent, 'compaction')` | `dsh-agent-preset-registry` | 压缩引擎兜底 | 查找失败记录 note，跳过压缩 |
 | `ctx.get('compaction')` | cordis + `dsh-compaction-basic` | 可选读取全局压缩服务 | 读取失败/缺失时回退 `serviceFor` |
 | `globalEngine.compactNow(agent, signal, sourceCommandId?)` | `dsh-compaction-basic` | Compact-First | 捕获为 note，不阻断 |
-| `ctx.agents.create(options)` | `dsh-agent` | 创建 seeded 会话 | `new session FAILED`，不归档 |
+| `ctx.sessionData.create(id, meta, { seed, signal })` | `dsh-session-data` | 写入 header/seed 的可写会话数据 | 抛错 → `new session FAILED`，不归档 |
+| `ctx.agents.createFromData(data, { agentOptions, setup, signal })` | `dsh-agent` | 用 seed 数据启动 Agent（0.4.0 起替代 `agents.create({ seed })`） | `new session FAILED`，不归档；数据由宿主清理 |
 | `ctx.workspaceRegistry.archiveSession(id)` | `dsh-workspace` | 归档老会话 | 记录失败，新会话保留；后续 worktree 清理由宿主策略决定 |
 | `ctx.workspaceRegistry.resolveByPath(cwd)` | `dsh-workspace` | 解析 workspace | 记录日志 |
 | `workspace.attachSession(id)` | `dsh-workspace` | 新会话归属 | 记录日志 |
@@ -415,6 +416,7 @@ host                                   client
 | 先创建新会话、后归档老会话 | 先归档再创建 | 创建失败时老会话仍可用；避免「两个都丢」的最坏情况 |
 | 只有摘要和新会话都成功才归档 | 任何情况下都归档以释放内存 | 归档不可逆；没有摘要就归档等于永久丢弃上下文，且命令不应报告成功 |
 | 归档后的 worktree 清理交给宿主策略 | 插件自行阻止或执行清理 | 0.3.0 的 worktree 服务统一监听归档事件；`retainOnArchive` 是全局配置，插件不应绕过 |
+| 0.4.0 用 `sessionData.create` + `agents.createFromData` 创建 seed 会话 | 继续调用 `agents.create({ seed })` | 0.4.0 的 `agents.create` 只接受空会话并明确拒绝 seed；拆分数据写入与 Agent 启动是宿主新契约 |
 | 可选服务用 `ctx.get('compaction')` 读取 | 写进 `inject` / 直接读 `ctx.compaction` | 写进 inject 会让无压缩引擎的 profile 停用插件；直接读未注入属性会被 cordis 拒绝 |
 | 命令声明 `input.hint` | 不声明 input | dsh 客户端只对声明 input 的命令保留参数，否则菜单选择会丢弃 `/fresh <preset>` 的参数 |
 | host 侧显式 attach workspace | 依赖 `agents.create` 自动归属 | host API 不像 client RPC 那样自动 attach，不归属会导致侧栏找不到新会话 |
@@ -427,7 +429,7 @@ host                                   client
 
 | 用例 | 覆盖行为 |
 |---|---|
-| 1 | 全流程：注册、`input` 声明、总结、seed、`request/header`/`request/context` 继承、cwd/preset、`parentSession`、归档、workspace attach、返回 `sessionId` |
+| 1 | 全流程：注册、`input` 声明、总结、`sessionData.create` → `agents.createFromData`、seed、`request/header`/`request/context` 继承、cwd/preset、`parentSession`、归档、workspace attach、返回 `sessionId` |
 | 1b | `agent-preset/selected` 事件覆盖 header 中的 preset（旧宿主路径） |
 | 1c | 0.3.0 会话形状（无 `.events`）经 `requestContext()` 继承 seed 路由元数据 |
 | 1d | live `composedPreset` 优先于日志/header |
@@ -466,7 +468,7 @@ host                                   client
 | 6 | 旧宿主没有 `uiWorkspace` 时回退 `sessions.open` |
 | 7 | 首帧 loading 后的历史归档填充不触发跳转；之后的新归档仍跳转 |
 
-`tests/cordis_test.mjs`（7 条断言，真实 cordis 4.2）：
+`tests/cordis_test.mjs`（7 条断言，真实 cordis 4.2.2-alpha.3）：
 
 | 用例 | 覆盖行为 |
 |---|---|
@@ -475,5 +477,5 @@ host                                   client
 | 3 | 命令声明 `input.hint` |
 | 4 | `/fresh` 全流程成功 |
 | 5 | 经 `ctx.get('compaction')` 使用全局引擎并产生 `compacted` note |
-| 6 | 新会话创建、旧会话归档 |
+| 6 | `sessionData.create` → `agents.createFromData` 新会话创建、旧会话归档 |
 | 7 | seed 从 `requestContext()` 继承路由元数据 |
