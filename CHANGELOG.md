@@ -7,6 +7,35 @@
 - 日期格式：`YYYY-MM-DD`
 - 兼容基线、门禁规则与升级检查清单见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)
 
+## [1.8.7] - 2026-12-24
+
+适配 dsh `0.3.0-rc.5`（跨越 rc.4 与 rc.5 两个小版本，核心 API 零改动）。**插件代码零改动**；声明、测试依赖与文档同步。
+
+### 变更
+
+- `engines.dsh` 升至 `^0.3.0-rc.5`；peers 改为 `@deepseek-ai/cordis ~4.2.1`、`@deepseek-ai/dsh-agent-preset-registry ^0.3.0-rc.5`、`@deepseek-ai/dsh-llm ^0.3.0-rc.5`；devDeps 改为 cordis 4.2.1、dsh-error/dsh-llm 0.3.0-rc.5。
+- rc.4/rc.3 基线保留在 1.8.6；rc.2 用 1.8.5；rc.1 用 1.8.4；alpha.1 用 1.8.3；0.2.2-rc.5 用 1.8.2。
+- rc.4（2026-12-17）与 rc.5（2026-12-23）变化（逐包比对，dsh 包内 `docs/upgrade-guide` 无新增）：
+  - rc.4 `dsh-tool-bash`：模型 schema 仍要求 `description`/`command`，但执行与回放参数接受省略 `description`（提供时仍须为非空字符串），`presentCall` 适配无 `description` 的调用；`dsh-client-ui-tool` 终端卡片模型同步支持省略 `description` 的 shell 调用（以记录到的 `cwd` 判断 one-shot bash，否则按 persistent shell 保持通用输出），README 同步更新。
+  - rc.5 `dsh-tool-pwsh`：与 bash 对齐，执行接受省略 `description`、模型 schema 仍要求；`dsh-client-ui-tool` 将无 `description` 的 one-shot 检测推广到 bash 与 pwsh，并新增对超时转后台标记 `[still running after ...ms; moved to background job ...]` 的识别（`isSpilledShellCall` 更名为 `isStatuslessShellCall`），`bash-sample.tsx` 同步。
+  - rc.4/rc.5 均更新 `dsh-cua-windows` 原生二进制；`dsh-client-modules` 仅内嵌 commit hash；`dsh-client-ui-connectors` / `settings-account` / `settings-general` / `sidebar`、`dsh-timeline` 仅内嵌版本字符串；`dsh-exec-host` 仅 daemon 头部版本号。
+  - 依赖声明：rc.4/rc.5 保持 cordis `~4.2.1`、schemastery `~3.20.1` 等既有范围；顶层及关键包清单无版本号以外的差异。
+- 插件链路逐包比对：`dsh-app-boot`、`dsh-package-manifest`、`dsh-plugin-manager`、`dsh-official-bundles`、`dsh-web-app`、`dsh-agent-default-model`、`dsh-agent-preset-registry`、`dsh-agent-preset`、`dsh-agent`、`dsh-agent-loop`、`dsh-session`、`dsh-session-data(-persisted)`、`dsh-session-store`、`dsh-session-format`、`dsh-commands`、`dsh-cmdline`、`dsh-compaction(-basic)`、`dsh-llm(-pi-ai)`、`dsh-workspace`、`dsh-api-session-controller`、`dsh-api-workspace-controller`、`dsh-client-ui-session/workspace/commands/conversation`、`dsh-tool-registry-native`、`dsh-working-directory(-context)`、`dsh-user-questions`、`dsh-cordis-host-runner` / `client-runner` 等在 rc.3 → rc.5 源码/API 完全一致。
+
+### 测试
+
+- 98 条断言（72 smoke + 19 client + 7 cordis）ALL PASS；clean install 解析 cordis 4.2.1 + dsh 0.3.0-rc.5，不需要 `--legacy-peer-deps`。
+- 隔离 web profile（default web template + tarball 安装）：门禁零跳过、`[fresh-start] installed: /fresh command registered`；真实宿主 + 真实 Web UI：
+  - `/fresh`：`compacted (shadowed 4 surface nodes)`、总结 71 chars、新会话创建（`parentSession` 指向旧会话、`agentPreset: "standard"`、`request/context` 为 `mock/mock-model` / `contextWindow: 100000`）、旧会话归档、自动跳转；
+  - `/fresh minimal`：`compaction skipped (manual compaction could not produce a smaller summary)`、新会话 `agentPreset: "minimal"`、再次归档与自动跳转；
+  - 冷启动后最新 seed 会话历史正常加载（首次投影约 7 秒），显示极简模式与 `Mock Model`。
+- 另用 OpenCode Go 真实模型 `opencode-go/deepseek-v4.1-flash` 在隔离 web profile 复测 `/fresh`：首轮真实回复正常；`/fresh` 完成 `compacted (shadowed 4 surface nodes)`、真实摘要 67 chars、seed 创建、归档与自动跳转；新会话 `request/context` 继承 `opencode-go/deepseek-v4.1-flash` / `contextWindow: 1000000`，Web UI 渲染真实摘要。
+- 验证时生产 `web` profile 已装 1.8.6 且运行中的 `dsh web`（rc.5）未跳过；`--dump-config` 包含 `- id: fresh-start`；仅 `dsh-rules-manager@1.7.0` 因 0.2.x 声明被跳过。
+
+### 文档
+
+- README/ARCHITECTURE/COMPATIBILITY/COMPACT_FIRST_SPEC 更新到 1.8.7 与 0.3.0-rc.5；补充 rc.4/rc.5 差异、逐包比对结论与 mock/真实模型端到端结果。
+
 ## [1.8.6] - 2026-12-16
 
 适配 dsh `0.3.0-rc.3`。rc.3 是 rc.2 之后的小更新，**插件代码零改动**；声明、测试依赖与文档同步。

@@ -1,6 +1,6 @@
 # 架构与实现
 
-> 适用版本：dsh-fresh-start `1.8.6`，dsh `0.3.0-rc.3`。
+> 适用版本：dsh-fresh-start `1.8.7`，dsh `0.3.0-rc.5`。
 > 本文描述内部实现与设计取舍；安装、使用与排障见 [README](../README.md)，版本兼容性见 [COMPATIBILITY.md](COMPATIBILITY.md)。
 
 ## 目录
