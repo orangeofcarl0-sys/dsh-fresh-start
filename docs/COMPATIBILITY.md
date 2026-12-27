@@ -194,18 +194,22 @@ dsh plugin --profile web add dsh-fresh-start@1.8.9
 
 npm 账号启用 2FA 时，普通 token 发布会返回 403。需要使用带 bypass-2FA 权限的 token，或交互式 OTP。
 
+npm 自 2026-07-31 起限制 bypass-2FA granular token 执行敏感的包管理操作：删除 dist-tag 等操作必须走交互式 2FA（实测 `npm dist-tag rm` 返回 403 `Granular access tokens that bypass two-factor authentication may not perform this action`，请改用 npmjs.com 包页面或 `npm login --auth-type=web` 后的交互式会话）。npm 并计划自 2027-01 起取消 bypass-2FA token 的直接发布，后续发布应改用 trusted publishing（OIDC）、staged publishing 或交互式登录。
+
 ### 5.4 安装即启用
 
 dsh 0.2.0 起，`dsh plugin add` 会自动把包加入 profile 的 `dsh.profile.bundles`。不需要手工编辑 profile 的 `cordis.patch.yml`；手工再挂一次会产生两个 `/fresh` 实例。
 
-### 5.5 发布通道（dist-tag）
+### 5.5 发布通道与版本号（dist-tag）
 
 发布通道只按目标 dsh 版本线是 **rc** 还是 **alpha** 决定，与 dsh 自身的 npm dist-tag（`latest` / `next` / `alpha`）无关：
 
-- 目标 dsh 为 **rc** 版本（含 `0.4.0-rc.1`）→ 发布到 `latest`；
-- 目标 dsh 为 **alpha** 版本（如 `0.4.0-alpha.1`）→ 发布到 `dev`。
+- 目标 dsh 为 **rc** 版本或正式版（含 `0.4.0-rc.1`）→ 版本号 `x.y.z`，发布到 `latest`；
+- 目标 dsh 为 **alpha** 版本（如 `0.4.0-alpha.1`）→ 版本号 `x.y.z-dev.N`（如 `1.8.8-dev.1`），发布到 `dev`。
 
-例如：1.8.9（`0.4.0-rc.1`）发布到 `latest`，`dev` 保留给 alpha 线的 1.8.8；1.8.8（`0.4.0-alpha.1`）发布到 `dev`。
+`dev` 只承载 `-dev.N` 预发布版本，正式版本号 `x.y.z` 不占用 `dev`。alpha 线转入 rc/正式版时，把开发版本定版为同一 `x.y.z` 再发布到 `latest`（例如 `1.8.8-dev.1` → `1.8.8`）。
+
+历史例外：1.8.8（目标 dsh `0.4.0-alpha.1`）当时以正式版本号直接发布到 `dev`，该版本号已定版不可重发；`dev` 标签目前仍指向 1.8.8，需在交互式 2FA 下移除（npmjs.com 包页面，或 `npm login --auth-type=web` 后执行 `npm dist-tag rm dsh-fresh-start dev`；bypass-2FA granular token 会被 registry 以 403 拒绝，见 §5.3）。自 1.8.9 起按上述规则执行（1.8.9，`0.4.0-rc.1`，发布到 `latest`）。
 
 ## 6. 升级检查清单（SOP）
 
@@ -250,6 +254,7 @@ dsh 0.2.0 起，`dsh plugin add` 会自动把包加入 profile 的 `dsh.profile.
    - 更新 `engines.dsh`、peer/devDeps、cordis 范围；
    - `npm install` 后运行 `npm test`（98 条断言）；
    - 更新 README 徽章与兼容性章节、CHANGELOG；
+   - 按 §5.5 确定版本号与发布通道：dsh alpha 线用 `x.y.z-dev.N` 发布到 `dev`，dsh rc/正式版定版为 `x.y.z` 发布到 `latest`；`dev` 不占用正式版本号；
    - 提交；只有收到明确推送指令后才 push / publish；
    - 本机用精确版本重新安装，重启 `dsh web` 验证。
 
