@@ -1,7 +1,7 @@
 # 兼容性与升级指南
 
-> 适用版本：dsh-fresh-start `1.8.8`。
-> 当前基线：dsh `0.4.0-alpha.1`。
+> 适用版本：dsh-fresh-start `1.8.9`。
+> 当前基线：dsh `0.4.0-rc.1`。
 > 实现细节见 [ARCHITECTURE.md](ARCHITECTURE.md)；用户安装与使用见 [README](../README.md)。
 
 ## 目录
@@ -26,6 +26,7 @@
 
 | 插件版本 | 日期 | dsh 基线 | 性质 |
 |---|---|---|---|
+| 1.8.9 | 2026-12-27 | 0.4.0-rc.1 | 0.4.0-alpha.1 → rc.1 跨 alpha.2、alpha.3、rc.1 的大更新，**插件代码零改动**：`dsh-agent-loop` 移除 `ctx.agentLoop.create()`；`dsh-workspace` 新增 `deleteSession`、`workspace/session-stop` 改为 `{ sessionIds }`；`dsh-compaction-basic` 自动压力压缩阈值改为 `thresholdRatio 0.9` / `headroomTokens 32768` 且不再扣输出上限、摘要 `maxTokens` 默认 65536 并新增 `minSummaryTokens` 校验与 `reasoningEffort` 复用（`compactNow` 未变）；新增 `dsh-session-search(-sqlite)`（`session/searchStream` 取代 `session/search`）与 `dsh-client-commands` / `dsh-client-input-trigger`（web-app 组合新增 `input-trigger`、`client-commands` 行）；ptc 执行模式收敛、workspace-files 改用 `WorkspaceLocation`、forge 拆分六子服务；cordis 4.3.0 代码与 4.2.2-alpha.4 相同；98 条断言 + 隔离 mock/真实模型端到端 |
 | 1.8.8 | 2026-12-24 | 0.4.0-alpha.1 | 0.4.0-alpha.1 大更新：`dsh-agent` 的 `ctx.agents.create()` 拒绝 `seed`（`AGENT_INVALID_OPTIONS`），改为 `ctx.sessionData.create()` → `ctx.agents.createFromData()`；cordis 4.2.2-alpha.3（关联服务键改 `:`、listener 选项对象化）、workspace 存储 v3（environment）、auxiliary-model、新包补齐与 workflow/ralph 移除；插件宿主侧已适配，client 无需改动；98 条断言 + 隔离 mock/真实模型端到端 |
 | 1.8.7 | 2026-12-24 | 0.3.0-rc.5（并覆盖 rc.4） | rc.3 → rc.5 小更新：rc.4 允许 `dsh-tool-bash` 执行省略 `description` 并适配终端卡片，rc.5 将同一变更推广到 `dsh-tool-pwsh` 并识别超时转后台标记；`dsh-cua-windows` 二进制更新，其余为版本字符串/commit hash；插件使用的 API 与实现文件逐包比对未变；98 条断言 + 隔离 mock/真实模型端到端；代码零改动 |
 | 1.8.6 | 2026-12-16 | 0.3.0-rc.3 | rc.3 是小更新：chat preset 工具白名单与省略 cwd 提示、CUA 默认开启/默认提供技能、user-questions 超时、app-cast overlay、working-directory-context/tool-registry-native 新配置；插件使用的 API 与实现文件逐包比对未变；98 条断言 + 隔离 mock/真实模型端到端；代码零改动 |
@@ -76,7 +77,7 @@ else
 
 - **`engines.dsh` 优先且排他**：只要声明了它，`peerDependencies` 就完全不参与门禁判定。
 - **无 `engines.dsh` 时逐个检查 peer**：只检查包名以 `@deepseek-ai/dsh` 或 `@deepseek-ai/dsh-` 开头的依赖；`@deepseek-ai/cordis` 不带 `dsh-` 前缀，不参与校验。
-- **预发布参与比较**：门禁使用 `includePrerelease: true`，所以 `^0.4.0-alpha.1` 能接受 `0.4.0-alpha.1`、`0.4.0` 与后续 `0.4.x`；它不再接受 `0.3.0` 线及更早基线（rc.5/rc.4/rc.3 用 1.8.7，rc.2 用 1.8.5，rc.1 用 1.8.4，alpha.1 用 1.8.3）。
+- **预发布参与比较**：门禁使用 `includePrerelease: true`，所以 `^0.4.0-rc.1` 能接受 `0.4.0-rc.1`、`0.4.0` 与后续 `0.4.x`；它不接受 `0.4.0-alpha.1`–`alpha.3`（这些宿主用 1.8.8，其 `^0.4.0-alpha.1` 同时接受 alpha 线与 rc/正式版），也不再接受 `0.3.0` 线及更早基线（rc.5/rc.4/rc.3 用 1.8.7，rc.2 用 1.8.5，rc.1 用 1.8.4，alpha.1 用 1.8.3）。
 - **任一 peer 不满足即整体跳过**：不是逐个包降级，而是整个插件不加载。
 - **0.3.0 新增精确版本豁免**：`dsh plugin --profile <profile> allow-version <pkg>@<ver> --dsh-version <runtime> --accept-risk`；豁免不改变依赖、不随插件升级或 dsh 升级继承。兼容性升级应优先发新版本，豁免只用于临时验证。
 
@@ -85,16 +86,16 @@ else
 ```json
 "engines": {
   "node": "^24.22.3 || >=26.13.1",
-  "dsh": "^0.4.0-alpha.1"
+  "dsh": "^0.4.0-rc.1"
 }
 ```
 
 `peerDependencies` 仍保留：
 
 ```json
-"@deepseek-ai/cordis": "~4.2.2-alpha.3",
-"@deepseek-ai/dsh-agent-preset-registry": "^0.4.0-alpha.1",
-"@deepseek-ai/dsh-llm": "^0.4.0-alpha.1"
+"@deepseek-ai/cordis": "~4.3.0",
+"@deepseek-ai/dsh-agent-preset-registry": "^0.4.0-rc.1",
+"@deepseek-ai/dsh-llm": "^0.4.0-rc.1"
 ```
 
 peer 的作用是让包管理器解析运行时依赖；门禁只看 `engines.dsh`。
@@ -180,7 +181,7 @@ dsh 0.2.1 起，`dsh plugin add <pkg>` 受 pnpm `minimumReleaseAge` 约束，默
 处理方式：使用精确版本。
 
 ```sh
-dsh plugin --profile web add dsh-fresh-start@1.8.8
+dsh plugin --profile web add dsh-fresh-start@1.8.9
 ```
 
 插件管理器会把该版本写入 profile 的 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`。这是预期行为，不是插件缺陷。
@@ -222,6 +223,7 @@ dsh 0.2.0 起，`dsh plugin add` 会自动把包加入 profile 的 `dsh.profile.
 5. **核对 API**
    - 按 §4.1 逐项 grep 实际安装树，确认服务名、方法签名、返回形状未变；
    - 0.4.0 重点：`dsh-agent` 的 `ctx.agents.create()` 只创建空会话并拒绝 `seed`（`AGENT_INVALID_OPTIONS`），seeded 会话必须走 `ctx.sessionData.create()` → `ctx.agents.createFromData()`；`cordis` 4.2.2-alpha.3 的关联服务键 `remote.<ns>` / `connection.authentication` / `uiSession.sessionStatus` 改为 `:`（本版仍临时兼容 `.`），`ctx.on/once` 第三参数改为 `EventOptions` 对象（本插件不直接注册事件）；`agent/request-error` 由 `agent/request-finish` 取代（本插件不订阅）；`dsh-compaction(-basic)` 内部策略扩展但 `compactNow` 签名与结果字段未变；`dsh-workspace` v3 environment、`dsh-session` 新增 `environment/change` 已知事件；`dsh-llm` 自动按上下文窗口压低输出上限；
+   - 0.4.0-rc.1 重点（alpha.2 / alpha.3 / rc.1）：`dsh-agent-loop.create()` 已移除；`workspace/session-stop` 载荷改为 `{ sessionIds }` 并新增 `deleteSession` / `workspace/session-deleted`（本插件不监听该事件，`archiveSession` 调用不变）；`dsh-compaction-basic` 压力阈值默认值改为 `thresholdRatio 0.9` / `headroomTokens 32768` 且不再扣输出上限，摘要 `maxTokens` 默认 65536、新增 `minSummaryTokens` 配置校验，自动压力压缩不再先跑 `toolResultPruner`，摘要请求复用当前路由 `reasoningEffort`（`compactNow` 手动压缩路径未变）；新会话内容搜索 `ctx.sessionSearch` 与流式 `session/searchStream` 取代 `session/search`；web-app 组合新增 `input-trigger`、`client-commands` 行与 `dsh-client-commands` / `dsh-client-input-trigger` 包；`dsh-ptc-runtime-node` 移除 `executionMode` / `scriptPersistence` / `replScoped`；`dsh-workspace-files` 改用 `WorkspaceLocation`；`dsh-experimental-forge` 拆分六子服务；`cordis` 4.3.0 与 4.2.2-alpha.4 代码相同（仅版本号）；`types` 声明迁移到 `@deepseek-ai/dsh-llm/types`（本插件为纯 JS，无影响）；
 - 0.3.0 重点：`Session` 不再暴露 `.events`，`requestContext()` / `composedPreset()` 成为权威入口；`openSession` 在会话未就绪时会抛错；rc.1 移除实验性 rewind，并新增 session panel activity actions slot；rc.3 收紧内置 chat preset（工具白名单与省略 cwd 提示）并默认启用 CUA；rc.4/rc.5 允许 `bash`/`pwsh` 执行省略 `description`（模型 schema 仍要求）并更新终端卡片与 CUA Windows 二进制；本插件不消费这些 UI/工具配置，`/fresh chat` 仍可解析挂载；
    - 注意默认值或错误类型的变化（例如 permission preset 的 approval 策略）。
 
@@ -252,21 +254,53 @@ dsh 0.2.0 起，`dsh plugin add` 会自动把包加入 profile 的 `dsh.profile.
 | `dsh plugin add` 装到旧版本 | pnpm `minimumReleaseAge` 冷却 | 用精确版本 `dsh-fresh-start@x.y.z` |
 | `/fresh` 创建了新会话但没有摘要（≤1.8.0） | 总结失败：provider/model 缺失、上下文超限、模型无文本 | 1.8.1 起不会创建新会话；看返回文本的 `summarization failed (…)`，旧会话保持可打开 |
 | `/fresh <preset>` 参数被忽略 | 旧版命令未声明 `input`，客户端菜单选择丢弃参数 | 升级到 1.8.1+；确认 `command/run` 的 `args` 非空 |
-| 新会话已创建但未自动跳转 | client 未加载；或 client 仍调用旧 `sessions.open`；或 `openSession` 在 Session Controller 就绪前抛错；或会话列表尚未同步 | 升级到 1.8.3+（pending + 有界退避重试；0.4.0-alpha.1 基线用 1.8.8，rc.5 基线用 1.8.7，rc.3/rc.4 用 1.8.6，rc.2 用 1.8.5）；确认 Plugins 页 client 已启用；仍不跳转时手动打开新会话，并检查浏览器控制台是否有 `gave up opening child` |
-| seed 会话重启后「历史加载失败」或停在「载入历史」 | seed 缺 `request/header` / `request/context`，或 `assistant/message` 缺 `stream`；0.3.0 冷启动首次载入投影可能较慢 | 升级到 1.8.3+（0.4.0-alpha.1 基线用 1.8.8，rc.5 基线用 1.8.7，rc.3/rc.4 用 1.8.6，rc.2 用 1.8.5）；该版本补齐三类事件并使用 `requestContext()`；冷启动首次打开 seed 会话可等待投影加载完成 |
+| 新会话已创建但未自动跳转 | client 未加载；或 client 仍调用旧 `sessions.open`；或 `openSession` 在 Session Controller 就绪前抛错；或会话列表尚未同步 | 升级到 1.8.3+（pending + 有界退避重试；0.4.0-rc.1 基线用 1.8.9，0.4.0-alpha.1–alpha.3 用 1.8.8，rc.5 基线用 1.8.7，rc.3/rc.4 用 1.8.6，rc.2 用 1.8.5）；确认 Plugins 页 client 已启用；仍不跳转时手动打开新会话，并检查浏览器控制台是否有 `gave up opening child` |
+| seed 会话重启后「历史加载失败」或停在「载入历史」 | seed 缺 `request/header` / `request/context`，或 `assistant/message` 缺 `stream`；0.3.0 冷启动首次载入投影可能较慢 | 升级到 1.8.3+（0.4.0-rc.1 基线用 1.8.9，0.4.0-alpha.1–alpha.3 用 1.8.8，rc.5 基线用 1.8.7，rc.3/rc.4 用 1.8.6，rc.2 用 1.8.5）；该版本补齐三类事件并使用 `requestContext()`；冷启动首次打开 seed 会话可等待投影加载完成 |
 | `/fresh` 归档后工作树被删除 | dsh 0.2.2 起归档默认清理满足条件的 clean worktree（保留 branch/commit） | 在 **Plugins → worktree** 开启 `retainOnArchive`，或在归档前 `git worktree lock` 目标工作树 |
 | `/fresh` 报 `session log lacks request/context` | 旧会话日志没有模型路由元数据（极旧 seed 会话），或 0.3.0 上仍在用 1.8.2（`Session.events` 已移除） | 升级到 1.8.3+；旧会话保留；在新会话中重新执行 `/fresh`，或先正常发起一轮请求 |
 | 升级 dsh 0.3.0 后多个第三方插件被跳过 | 它们的 `engines.dsh` / peer 仍指向 0.2.x | 逐个升级到 0.3.0 兼容版本；临时验证可用 `dsh plugin allow-version`，但不要作为长期方案。rc.1 实测 `dsh-better-sidebar`、`dsh-large-proj-perf`、`dsh-plugin-message-edit`、`dsh-rules-manager` 仍被跳过，`dsh-fresh-start` 不在此列 |
+| 升级 dsh 0.4.0-rc.1 后部分第三方插件被跳过 | 它们的 `engines.dsh` 仍指向 0.2.x 或 `<0.4.0` | 逐个升级到 0.4.0 兼容版本；临时验证可用 `dsh plugin allow-version`。rc.1 实测 `dsh-background-agents@0.10.3`、`dsh-rules-manager@1.7.0`、`dsh-checkpoint-rewind@0.6.45` 被跳过，`dsh-fresh-start` 不在此列 |
 | 出现两个 `/fresh` | 手工 patch 与 bundle 安装重复 | 删除 profile `cordis.patch.yml` 中的手工挂载行 |
 | `npm publish` 403 | 2FA 限制 | 使用 bypass-2FA token 或 OTP |
 | 安装后仍解析旧版本 | registry 可见性延迟 | 等 `npm view dsh-fresh-start version` 返回新版本 |
 | 总结质量下降 / 缺少系统提示 | dsh 0.1.5 起 canonical header 不再含 `system` | 已知上游漂移；插件在 `system` 存在时透传，缺失时省略 |
-| 0.4.0 下 `/fresh` 报 `new session FAILED (... AGENT_INVALID_OPTIONS ...)` | 仍安装 1.8.7 或更早版本，仍向 `ctx.agents.create()` 传 `seed` | 升级到 1.8.8+；确认日志有 `sessionData.create` 路径的 `new session ... started` |
+| 0.4.0 下 `/fresh` 报 `new session FAILED (... AGENT_INVALID_OPTIONS ...)` | 仍安装 1.8.7 或更早版本，仍向 `ctx.agents.create()` 传 `seed` | 升级到 1.8.8+（0.4.0-rc.1 基线用 1.8.9）；确认日志有 `sessionData.create` 路径的 `new session ... started` |
 | 0.4.0 升级后默认标题/Timeline/翻译模型或计费变化 | `auxiliary-model` 统一辅助模型，默认优先账户/API key 的 DeepSeek Flash | 在 **Settings → Models** 或对应插件配置里显式指定主模型/辅助模型；需要关闭标题上传时设置 `session-log-deepseek.config.enabled: false` |
 
 ## 8. 历史验证结论
 
-### 8.1 dsh 0.4.0-alpha.1（插件 1.8.8）
+### 8.1 dsh 0.4.0-rc.1（插件 1.8.9）
+
+0.4.0-rc.1 覆盖 `0.4.0-alpha.1` 之后的三个预发布（alpha.2、alpha.3、rc.1，均发布于 2026-12-26），属于大更新，但**对插件代码零改动**。逐包比对使用 npm registry 的 pristine alpha.1 与 rc.1 安装树：`@deepseek-ai/*` 共 384 个包版本变化，其中 382 个已下载逐文件比对（`dsh-cua-macos` / `dsh-cua-windows` 仅记录版本变化，未下载比对二进制）；`dsh` 包内 `docs/upgrade-guide` 在 rc.1 新增 `v0.4.0-alpha.2` 15 篇指南与 `v0.4.0-alpha.3` 1 篇（`llm-type-map-declarations`），并把 `compaction-pressure-trigger` 归到 `v0.4.0-alpha.1`。
+
+- **与插件相关且兼容的变化**：
+  - `dsh-agent-loop` 移除 `ctx.agentLoop.create()`（官方指南要求改用 `ctx.agents.create()`）；`dsh-agent` 的 `ctx.agents.createFromData(data, { agentOptions, setup, signal })`、`ctx.sessionData.create(id, meta, { seed, signal })` 与 `AGENT_INVALID_OPTIONS` 校验未变；`dsh-session-data(-persisted)` / `dsh-session-store` 源码未变。
+  - `dsh-workspace` 新增 `deleteSession()`（永久删除含 subagent/side 后代的会话集合）、`workspace/session-stop` 载荷由 `{ sessionId }` 改为 `{ sessionIds }`、新增 `workspace/session-deleted`；`archiveSession(id, { stopActivity? })`、`resolveByPath(path)`、`attachSession(id)` 行为未变（存档前仍经 `workspace/session-activity` 检查；本插件归档时旧会话已 idle）。
+  - `dsh-compaction-basic` 只改自动压力压缩与摘要请求：压力触发阈值不再扣请求输出上限，默认 `thresholdRatio` 0.8→0.9、`headroomTokens` 65536→32768；摘要 `maxTokens` 跟随已配置的 headroom、否则默认 65536；未配置 `summarizationProvider/Model` 时触发阈值必须给摘要留出 `minSummaryTokens`，否则该模型首次请求后的步骤跳过自动压缩、切换该模型以 `MODEL_SWITCH_COMPACTION_FAILED` 失败；自动压力压缩不再先跑 `ctx.toolResultPruner`；摘要模型与当前路由一致时沿用该请求的 `reasoningEffort`。`compactNow(agent, signal, sourceCommandId?)` 与 `CompactionResult` 未变；`dsh-compaction` 仅类型导入路径变化。
+  - `dsh-llm` 仅新增图片坐标空间（`coordinateSpace` / `image_resize_notice`）与 `@deepseek-ai/dsh-llm/types` 类型导出；`ctx.llm.stream(options)`、`BlockAssembler`、`createUserMessage` 及 `GenerateOptions`（`purpose` / `maxTokens` / `sessionId` / `signal`）未变。`dsh-session` 仅类型导入路径与格式化变化，`requestHeader()` / `requestContext()` / `deriveMessages()` 与 seed 校验（`assistant/message.stream`、`request/header`、`request/context`）未变。
+  - `dsh-commands` / `dsh-cmdline` / `dsh-agent-preset-registry`（`resolve` / `mount` / `composedPreset` / `serviceFor`）/ `dsh-agent-preset`（仅 `dsh-doc/references/packages.md` 增补新包）/ `dsh-app-boot`（门禁 `engines.dsh` 优先与精确豁免规则不变）/ `dsh-package-manifest` / `dsh-api-workspace-controller` 源码/API 未变。
+  - `cordis` 4.2.2-alpha.4 → 4.3.0 仅 `package.json` 版本号变化（代码零差异）；`cordis-plugin-include/loader/timer`、`cosmokit`、`schemastery` 同样只改版本号。
+- **其他显著变化（本插件不消费）**：
+  - 新会话内容搜索：新增 `@deepseek-ai/dsh-session-search`、`dsh-session-search-sqlite`、`dsh-util-text-detection` 与 `unicode-case-folding`；base 新增 `session-search-sqlite` 行（web-app 开启 `warmup: true`）；一元 Remote 端点 `session/search` 移除，改为流式 `session/searchStream`，客户端 `sessions.search()` 改为 `sessions.searchStream()`；`sessionQuery` 的 `openAt` 不再影响内容搜索。
+  - 新客户端包 `dsh-client-commands` 与 `dsh-client-input-trigger`：`ui-commands` 改为从前者导入 `commandUi` 定义、`ui-input-trigger` 只保留候选菜单；web-app 组合树新增 `input-trigger` 与 `client-commands` 行（位于 `ui-input-trigger` / `ui-commands` 之前）。
+  - `dsh-ptc-runtime-node` 移除 `executionMode` / `scriptPersistence` / `replScoped` 与 `./configuration`（固定 `scoped-repl` 求值器）；`dsh-workspace-files` 六个 RPC 改用 `(sessionId, location: { path, hostId? }, …)` 与绝对路径、`WorkspaceFileScope.roots`；`dsh-experimental-forge` 把变更请求调用拆到 `ctx.forge.status/actions/code/review/discussion/viewer`；`dsh-cua` 改为加载预构建辅助程序（接受但忽略 `sourceSigning` / `buildTimeoutMs`）；`dsh-subagent` 的 fork 继承语义调整；`dsh-agent-team` 菜单会保存新根会话的默认 Team 开关；`dsh-llm-pi-ai` 的 pi-ai 仍为 1.12.0、模型目录未变（仅 `.d.ts` 调整）。
+  - 客户端 UI：侧边栏会话搜索改流式并按 `searchRetryMs` / `searchRetryMaxMs` 轮询索引；会话与工作区搜索行、对话输入区/草稿编辑器/队列（QueueDock）等大量交互调整；`dsh-client-modules` 将 boot-graph 顺序与注入逻辑拆到 `src/boot-graph.ts`（`orderByModuleGraph` / `bootInjections` 导出，`window.__ModuleLoader__.load` 注册约定不变）。`dsh-client-ui-session` 源码未变；`dsh-client-ui-workspace` 的 `UiWorkspace.openSession` / `navigation.ts` 未变；`dsh-api-session-controller` 客户端 `sessions.list` 快照（`ids` / `byId[].parentId`）与 `refresh()` 未变。`lib/client.js` 代码零改动。
+- **包集合变化**：alpha.1 → rc.1 仅新增 5 个 `@deepseek-ai` 包（`dsh-client-commands`、`dsh-client-input-trigger`、`dsh-session-search`、`dsh-session-search-sqlite`、`dsh-util-text-detection`）与 `unicode-case-folding`，移除传递依赖 `acorn-walk`；`dsh-web-frontend` 仅重建产物（index 哈希更新）。
+- **门禁与声明**：1.8.9 显式升级为 `engines.dsh: ^0.4.0-rc.1`、cordis `~4.3.0`、peers `dsh-agent-preset-registry ^0.4.0-rc.1` / `dsh-llm ^0.4.0-rc.1`；`^0.4.0-rc.1` 不再接受 alpha.1–alpha.3，因此 0.4.0-alpha.1/2/3 宿主继续使用 1.8.8（`^0.4.0-alpha.1`），0.3.x 基线保留在 1.8.7/1.8.5/1.8.4/1.8.3。
+- **测试**：98 条断言（72 smoke + 19 client + 7 cordis）ALL PASS；devDeps 为 cordis 4.3.0 + dsh 0.4.0-rc.1，clean install 不需要 `--legacy-peer-deps`。
+- **隔离宿主验证（mock OpenAI-compatible 端点，本地 3199）**：从 default web template 初始化独立 `DSH_HOME` / `web` profile 并安装 tarball；`--dump-config` 门禁零跳过，包含 `- id: fresh-start` 与 rc.1 新增 `session-search-sqlite` / `input-trigger` / `client-commands` / `ui-cua` 行；启动日志 `[fresh-start] installed: /⁠fresh command registered`；client 组合脚本返回 200 且含 `dsh-fresh-start/client.js` 与 `RETRY_DELAYS_MS`；真实宿主 + 真实 Web UI：
+  - `/fresh`：`compacted (shadowed 7 surface nodes); summarized (44 chars); new session … started (with summary); archived …`，新会话 header `parentSession` 指向旧会话、`agentPreset: "standard"`、`request/header` 与 `request/context` 为 `mock/mock-model` / `contextWindow: 100000`；旧会话归档、`workspace.json` v3 `archivedSessionIds` 累积并归属 workspace，Web UI 自动跳转；
+  - `/fresh minimal`：`compaction skipped (manual compaction could not produce a smaller summary); summarized (44 chars); … archived …`，新会话 `agentPreset: "minimal"`，UI 显示极简模式并自动跳转；
+  - `/fresh chat`：同一降级路径，新会话 `agentPreset: "chat"`，UI 显示聊天模式，确认 rc.1 收紧后的 chat preset 仍可解析挂载；
+  - 故障注入（mock 返回 500）：`compaction skipped (…); summarization failed (500: …); old session kept (not archived)`，未创建新会话、旧会话未归档，失败命令记录落盘；
+  - 服务重启（冷启动）后最新 seed 会话历史约 1.4 秒载入，显示聊天模式、`Mock Model`、摘要与失败命令记录。
+- **真实模型复测（OpenCode Go / `deepseek-v4.1-flash`）**：独立 `DSH_HOME`（凭据文件复制自本机 `.dsh/.credentials.yaml`，未改动生产凭据），隔离 `web` profile 安装 tarball 并声明 `opencode-go` provider：
+  - 首轮真实回复正常（6 秒，「已记住。」）；
+  - `/fresh`：`compacted (shadowed 5 surface nodes); summarized (55 chars); new session … started (with summary); archived …`；
+  - 新会话 header `parentSession` 指向旧会话、`agentPreset: "standard"`，`request/header` 与 `request/context` 继承 `opencode-go/deepseek-v4.1-flash` / `contextWindow: 1000000`；Web UI 自动跳转到新会话并渲染真实摘要，模型显示 `DeepSeek V4.1 Flash (OpenCode)`；`archivedSessionIds` 含旧会话。
+- **生产 profile 现状（该轮验证时）**：本机 `web` profile 已安装 `1.8.8`（`engines.dsh: ^0.4.0-alpha.1`，在 rc.1 门禁下不被跳过），`dsh --profile web --dump-config` 包含 `- id: fresh-start`；仍被跳过的第三方 bundle 为 `dsh-background-agents@0.10.3`、`dsh-rules-manager@1.7.0`、`dsh-checkpoint-rewind@0.6.45`。验证时 3080 上无运行中的 `dsh web` 进程。待 1.8.9 发布后按流程拉回生产。
+
+### 8.2 dsh 0.4.0-alpha.1（插件 1.8.8）
 
 0.4.0-alpha.1 是大更新。逐包比对使用 npm 安装的 pristine 0.3.0-rc.5 树与本机 0.4.0-alpha.1 安装树（`dsh` 包内 `docs/upgrade-guide/v0.4.0-alpha.1` 共 11 篇指南：`agent-carrier`、`auxiliary-models`、`cordis-associate-colon`、`cordis-event-options`、`job-registry-detach`、`new-file-preview-removal`、`pi-ai-1-11-model-catalog`、`subagent-parent-options`、`workspace-client-environments`、`workspace-environment`、`workspace-identity-by-id`）。
 
@@ -290,7 +324,7 @@ dsh 0.2.0 起，`dsh plugin add` 会自动把包加入 profile 的 `dsh.profile.
   - Web UI 自动跳转到新会话并渲染真实摘要，模型显示 `DeepSeek V4.1 Flash`，旧会话进入归档集。
 - **生产 profile 现状（该轮验证时）**：本机 `web` profile 仍安装 1.8.7，dsh 0.4.0-alpha.1 启动会因 `engines.dsh: ^0.3.0-rc.5` 跳过它（同时跳过 `dsh-background-agents`、`dsh-large-proj-perf`、`dsh-rules-manager`、`dsh-checkpoint-rewind`、`dsh-win-computer-use` 等仍声明旧范围的第三方 bundle）；运行中的生产 `dsh web` PID `61488`（`127.0.0.1:3080`，2026-12-24 16:00:02 启动）未重启。待 1.8.8 发布后按流程拉回。
 
-### 8.2 dsh 0.3.0-rc.4–rc.5（插件 1.8.7）
+### 8.3 dsh 0.3.0-rc.4–rc.5（插件 1.8.7）
 
 rc.4（2026-12-17）与 rc.5（2026-12-23）是 rc.3 之后的小更新。逐包比对使用 npm 安装的 pristine rc.3 / rc.4 / rc.5 树；`dsh` 包内 `docs/upgrade-guide` 与顶层文档均无新增，以下差异来自包源码/产物比对。
 
@@ -312,7 +346,7 @@ rc.4（2026-12-17）与 rc.5（2026-12-23）是 rc.3 之后的小更新。逐包
   - Web UI 自动跳转到新会话并渲染真实摘要。
 - **生产 profile**：验证时本机 `web` profile 已装 1.8.6，运行中的 `dsh web`（rc.5，PID 22504，2026-12-24 13:35 启动）加载正常；`--dump-config` 包含 `- id: fresh-start`（`^0.3.0-rc.3` 接受 rc.5），仅 `dsh-rules-manager@1.7.0` 因 0.2.x 声明被跳过。待 1.8.7 发布后按流程拉回。
 
-### 8.3 dsh 0.3.0-rc.3（插件 1.8.6）
+### 8.4 dsh 0.3.0-rc.3（插件 1.8.6）
 
 rc.3 是 rc.2 之后的小更新。逐包比对使用 npm 安装的 pristine rc.2 / rc.3 树（排除生产安装树中的本机 hack 文件）；dsh 包内 `docs/upgrade-guide` 本次新增 3 篇说明（挂在 `v0.3.0-rc.2/` 目录：`chat-tools`、`computer-use-skill`、`cua-default-enabled`），对应行为变化实际落在 rc.3 包中。
 
@@ -335,7 +369,7 @@ rc.3 是 rc.2 之后的小更新。逐包比对使用 npm 安装的 pristine rc.
   - Web UI 自动跳转到新会话并渲染真实摘要。
 - **生产 profile**：验证时本机 `web` profile 已装 1.8.5；rc.3 下 `--dump-config` 包含 `- id: fresh-start`（`^0.3.0-rc.2` 接受 rc.3），无跳过；仅 `dsh-rules-manager@1.7.0` 因 0.2.x 声明被跳过。待 1.8.6 发布后按流程拉回。
 
-### 8.4 dsh 0.3.0-rc.2（插件 1.8.5）
+### 8.5 dsh 0.3.0-rc.2（插件 1.8.5）
 
 官方升级指南新增 `v0.3.0-rc.1`、`v0.3.0-rc.2` 两节；rc.2 是 rc.1 之后的小更新。
 
@@ -358,7 +392,7 @@ rc.3 是 rc.2 之后的小更新。逐包比对使用 npm 安装的 pristine rc.
   - Web UI 自动跳转到新会话并渲染真实摘要。
 - **生产 profile**：本机 `web` profile 已装 1.8.4，rc.2 下 `--dump-config` 包含 `- id: fresh-start`，无跳过；组合树新增 `ui-cua` / `cua-runtime` 行；四个第三方 bundle 仍因 0.2.x 声明被跳过。
 
-### 8.5 dsh 0.3.0-rc.1（插件 1.8.4）
+### 8.6 dsh 0.3.0-rc.1（插件 1.8.4）
 
 官方升级指南新增 `v0.3.0-alpha.1` 一节，记录 alpha.1 → rc.1 的变更。
 
@@ -376,7 +410,7 @@ rc.3 是 rc.2 之后的小更新。逐包比对使用 npm 安装的 pristine rc.
   - 冷启动后最新 seed 会话历史正常加载，模式为极简、模型仍为 `mock/mock-model`。
 - **生产 profile**：该轮验证时本机 `web` profile 已装 1.8.3，rc.1 下 `--dump-config` 包含 `- id: fresh-start`，无跳过；四个第三方 bundle 仍因 0.2.x 声明被跳过。该版本已随后升级到 1.8.4。
 
-### 8.6 dsh 0.3.0-alpha.1（插件 1.8.3）
+### 8.7 dsh 0.3.0-alpha.1（插件 1.8.3）
 
 跨越的官方升级指南：`v0.2.2-rc.5`、`v0.2.3-alpha.1`～`v0.2.3-alpha.4`（v0.2.3-alpha.4 一节即 0.3.0-alpha.1 的变更）。
 
@@ -402,7 +436,7 @@ rc.3 是 rc.2 之后的小更新。逐包比对使用 npm 安装的 pristine rc.
 - **生产 profile 现状（该轮验证时）**：本机 `web` profile 当时仍安装 1.8.2，dsh 0.3.0 启动时会跳过它（`engines.dsh: ^0.2.2-rc.5`），同时还会跳过 `dsh-large-proj-perf`、`dsh-better-sidebar`、`dsh-rules-manager`、`dsh-plugin-message-edit` 等仍声明 0.2.x 的第三方 bundle。现已升级到 1.8.3，rc.1 下不再跳过；四个第三方 bundle 仍需逐个升级。
 - **测试**：98 条断言（72 smoke + 19 client + 7 cordis）ALL PASS。
 
-### 8.7 dsh 0.2.2-rc.1–rc.5（插件 1.8.0–1.8.2）
+### 8.8 dsh 0.2.2-rc.1–rc.5（插件 1.8.0–1.8.2）
 
 - 发布说明中的插件相关变化：插件管理支持更新第三方插件包、热更新失败自动恢复旧版本、插件管理页富文本详情、会话列表支持插件图标。
 - 官方规范 `cordis-plugin-development` 实质性更新：`host-plugin.md` 5300 → 6883 字节（rc.5 起该 skill 合并为 `dsh-doc`，旧路径不再存在）。
@@ -429,33 +463,33 @@ rc.3 是 rc.2 之后的小更新。逐包比对使用 npm 安装的 pristine rc.
   - rc.3/rc.4/rc.5 主要是模型响应、搜索与 UI 修复；`uiWorkspace.openSession`、`sessions.refresh`、seed 的 `stream`/`request/header`/`request/context` 校验保持不变。
 - **1.8.2 真机验证（rc.5）**：门禁零跳过、`[fresh-start] installed`、client 组合脚本包含插件、Compact-First 实际调用到引擎；真实模型额度耗尽时返回 `summarization failed (Insufficient Balance ...); old session kept (not archived)`，未归档旧会话。另用仅限测试的摘要桩补测 seed 创建、归档、自动跳转与重启后历史加载，均通过；成功路径的实际模型调用因该隔离账号额度耗尽未重复。
 
-### 8.8 dsh 0.2.1 线（插件 1.7.0–1.7.2）
+### 8.9 dsh 0.2.1 线（插件 1.7.0–1.7.2）
 
 - 0.2.1-rc.1：引入 `engines.dsh` 优先规则与 `./icon` 导出要求；插件改用 `engines.dsh`。
 - 0.2.1-rc.2：模型与 Search API 适配；官方规范与 rc.1 字节相同；发现 pnpm 新版本冷却。
 - 0.2.1-rc.3：仅 UI 改进与草稿修复；官方规范与 rc.2 字节相同。
 - 排障记录：测试 profile 的 `dsh.profile.bundles` 缺少 `@deepseek-ai/dsh-web-app` 时，entry 会停在 `pending (waiting for services: agentPresets, workspaceRegistry)`；补齐后正常激活。这是 profile 差异，不是兼容性问题。
 
-### 8.9 dsh 0.2.0-rc.2（插件 1.6.0）
+### 8.10 dsh 0.2.0-rc.2（插件 1.6.0）
 
 - **唯一破坏点**：0.2.0 新增 peer 版本门禁。1.5.1 的 peer 范围 `^0.1.7-rc.2` 不满足 `0.2.0-rc.2`，插件被 `skipping profile bundle` 整体跳过。修复为把两个 dsh peer 升到 `^0.2.0-rc.2`。
 - client 交付改为组合脚本，裸包路径 404 属正常。
 - 新增 `dsh-plugin-manager` 服务与 Web Plugins 页；安装/移除走 `pnpm add`，安装即加入 `dsh.profile.bundles`。
 - 其余 API 逐一核对全部健在。
 
-### 8.10 dsh 0.1.7 线（插件 1.5.0–1.5.1）
+### 8.11 dsh 0.1.7 线（插件 1.5.0–1.5.1）
 
 - 0.1.7-rc.1：`dsh-agent-presets` 拆分为 `dsh-agent-preset` 与 `dsh-agent-preset-registry`；服务名与 `resolve / mount / serviceFor` 不变，插件代码零改动。
 - 0.1.7-rc.2：逐包产物比对为增量变更；permission preset 的 Auto approval 策略由 `never` 改为 `ask`，本插件 seed 预置 `workspace-write` / `ask`，不受影响。
 
-### 8.11 dsh 0.1.2–0.1.5（插件 1.3.0–1.3.5）
+### 8.12 dsh 0.1.2–0.1.5（插件 1.3.0–1.3.5）
 
 - 0.1.2-alpha.5：`resolveSessionPreset` 删除（内联为事件倒序扫描 + header 回退）；`code` preset 更名 `ptc`；compaction 变为全局服务；`dsh-client-runtime` 停止发布。这是本插件历史上最大的一次代码适配。
 - 0.1.2-rc.1：七个依赖包 lib 与数据目录字节级一致，仅版本重指。
 - 0.1.3-alpha.2 / 0.1.5-alpha.1：`SESSION_FORMAT_VERSION` 0 → 3；事件词表只增不减；seed 所用事件类型全部仍在词表。
 - 0.1.5 起：`session.requestHeader()` 的 canonical header 不再含 `system`，系统提示迁移到 `createSystemMessage` / `systemPromptUpdate` 通道；插件安全降级为省略 `system`。
 
-### 8.12 dsh 0.1.0 rc.6–rc.8（插件 1.2.5–1.2.7）
+### 8.13 dsh 0.1.0 rc.6–rc.8（插件 1.2.5–1.2.7）
 
 - 逐包比对均为增量变更：dsh-llm 新增 `interruptedBlocks()` / `assembled()` 等，`BlockAssembler` 与 `createUserMessage` 不变；dsh-session 新增事件类型，`requestHeader / deriveMessages` 不变；client runtime 的 `__ModuleLoader__` 契约不变。
 - 插件代码零改动，仅升级依赖声明。

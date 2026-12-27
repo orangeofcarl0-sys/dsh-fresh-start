@@ -1,6 +1,6 @@
 # 架构与实现
 
-> 适用版本：dsh-fresh-start `1.8.8`，dsh `0.4.0-alpha.1`。
+> 适用版本：dsh-fresh-start `1.8.9`，dsh `0.4.0-rc.1`。
 > 本文描述内部实现与设计取舍；安装、使用与排障见 [README](../README.md)，版本兼容性见 [COMPATIBILITY.md](COMPATIBILITY.md)。
 
 ## 目录
@@ -468,7 +468,7 @@ host                                   client
 | 6 | 旧宿主没有 `uiWorkspace` 时回退 `sessions.open` |
 | 7 | 首帧 loading 后的历史归档填充不触发跳转；之后的新归档仍跳转 |
 
-`tests/cordis_test.mjs`（7 条断言，真实 cordis 4.2.2-alpha.3）：
+`tests/cordis_test.mjs`（7 条断言，真实 cordis 4.3.0）：
 
 | 用例 | 覆盖行为 |
 |---|---|

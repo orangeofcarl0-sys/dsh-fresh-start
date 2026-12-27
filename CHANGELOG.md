@@ -7,6 +7,42 @@
 - 日期格式：`YYYY-MM-DD`
 - 兼容基线、门禁规则与升级检查清单见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)
 
+## [1.8.9] - 2026-12-27
+
+适配 dsh `0.4.0-rc.1`（跨越 `0.4.0-alpha.2`、`0.4.0-alpha.3`、`0.4.0-rc.1` 三个预发布；大更新，但**插件代码零改动**）。声明、测试依赖与文档同步。
+
+### 变更
+
+- `engines.dsh` 升至 `^0.4.0-rc.1`；peers 改为 `@deepseek-ai/cordis ~4.3.0`、`@deepseek-ai/dsh-agent-preset-registry ^0.4.0-rc.1`、`@deepseek-ai/dsh-llm ^0.4.0-rc.1`；devDeps 改为 cordis 4.3.0、dsh-error/dsh-llm 0.4.0-rc.1。
+- `^0.4.0-rc.1` 不再接受 `0.4.0-alpha.1`–`alpha.3`：这些宿主继续使用 1.8.8（`^0.4.0-alpha.1`）；0.3.x 基线保留在 1.8.7/1.8.5/1.8.4/1.8.3；0.2.2-rc.5 用 1.8.2。
+- 0.4.0-rc.1 变化（逐包比对 npm pristine alpha.1 与 rc.1 安装树：384 个 `@deepseek-ai/*` 包版本变化，382 个逐文件比对；`dsh-cua-macos` / `dsh-cua-windows` 仅记录版本变化，未下载比对二进制。`dsh` 包内 `docs/upgrade-guide` 新增 `v0.4.0-alpha.2` 15 篇、`v0.4.0-alpha.3` 1 篇，并把 `compaction-pressure-trigger` 归到 `v0.4.0-alpha.1`）：
+  - **与插件相关且兼容**：`dsh-agent-loop` 移除 `ctx.agentLoop.create()`（改用 `ctx.agents.create()`）；`dsh-agent` 的 `ctx.agents.createFromData(data, { agentOptions, setup, signal })`、`ctx.sessionData.create(id, meta, { seed, signal })` 与 `AGENT_INVALID_OPTIONS` 校验未变；`dsh-session` / `dsh-session-data(-persisted)` / `dsh-session-store` 源码与 `requestHeader()` / `requestContext()` / `deriveMessages()`、seed 校验（`assistant/message.stream`、`request/header`、`request/context`）未变（`dsh-session` 仅类型导入路径与格式化变化）。
+  - **Workspace**：新增 `deleteSession()`（永久删除含 subagent/side 后代的会话集合）、`workspace/session-stop` 载荷由 `{ sessionId }` 改为 `{ sessionIds }`、新增 `workspace/session-deleted`；`archiveSession(id, { stopActivity? })`、`resolveByPath(path)`、`attachSession(id)` 行为未变。
+  - **Compaction**：`dsh-compaction-basic` 只改自动压力压缩与摘要请求——压力触发阈值不再扣请求输出上限，默认 `thresholdRatio` 0.8→0.9、`headroomTokens` 65536→32768；摘要 `maxTokens` 跟随已配置的 headroom、否则默认 65536；未配置 `summarizationProvider/Model` 时触发阈值必须给摘要留出 `minSummaryTokens`，否则该模型首次请求后的步骤跳过自动压缩、切换该模型以 `MODEL_SWITCH_COMPACTION_FAILED` 失败；自动压力压缩不再先跑 `ctx.toolResultPruner`；摘要模型与当前路由一致时沿用该请求的 `reasoningEffort`。`compactNow(agent, signal, sourceCommandId?)` 与 `CompactionResult` 未变；`dsh-compaction` 仅类型导入路径变化。
+  - **LLM / Cordis**：`dsh-llm` 仅新增图片坐标空间（`coordinateSpace` / `image_resize_notice`）与 `@deepseek-ai/dsh-llm/types` 类型导出，`ctx.llm.stream` / `BlockAssembler` / `createUserMessage` / `GenerateOptions` 未变；`cordis` 4.2.2-alpha.4 → 4.3.0 仅 `package.json` 版本号变化（代码零差异），cordis-plugin-* / cosmokit / schemastery 同样只改版本号。
+  - **命令与门禁**：`dsh-commands` / `dsh-cmdline` / `dsh-agent-preset-registry`（`resolve` / `mount` / `composedPreset` / `serviceFor`）/ `dsh-agent-preset`（仅 `dsh-doc/references/packages.md` 增补新包）/ `dsh-app-boot`（门禁 `engines.dsh` 优先与精确豁免规则不变）/ `dsh-package-manifest` / `dsh-api-workspace-controller` 源码/API 未变。
+  - **新会话搜索**：新增 `dsh-session-search`、`dsh-session-search-sqlite`、`dsh-util-text-detection` 与 `unicode-case-folding`；base 新增 `session-search-sqlite` 行（web-app 开启 `warmup: true`）；一元 Remote 端点 `session/search` 移除，改为流式 `session/searchStream`，客户端 `sessions.search()` 改为 `sessions.searchStream()`；`sessionQuery` 的 `openAt` 不再影响内容搜索。
+  - **新客户端包**：`dsh-client-commands` 与 `dsh-client-input-trigger`；`ui-commands` 从前者导入 `commandUi` 定义、`ui-input-trigger` 只保留候选菜单；web-app 组合树新增 `input-trigger`、`client-commands` 行（位于 `ui-input-trigger` / `ui-commands` 之前）。
+  - **其他**：`dsh-ptc-runtime-node` 移除 `executionMode` / `scriptPersistence` / `replScoped` 与 `./configuration`（固定 `scoped-repl`）；`dsh-workspace-files` 六个 RPC 改用 `(sessionId, location: { path, hostId? }, …)` 与绝对路径、`WorkspaceFileScope.roots`；`dsh-experimental-forge` 拆分 `ctx.forge.status/actions/code/review/discussion/viewer` 六个子服务；`dsh-cua` 改为加载预构建辅助程序（接受但忽略 `sourceSigning` / `buildTimeoutMs`）；`dsh-subagent` 的 fork 继承语义调整；`dsh-agent-team` 菜单保存新根会话默认 Team 开关；`pi-ai` 仍为 1.12.0、模型目录未变（`dsh-llm-pi-ai` 仅 `.d.ts` 调整）。
+  - **Client 链路**：`dsh-client-ui-workspace` 的 `UiWorkspaceService.openSession` / `navigation.ts` 未变；`dsh-api-session-controller` 客户端 `sessions.list` 快照（`ids` / `byId[].parentId`）与 `refresh()` 未变；`dsh-client-ui-session` 源码未变；`dsh-client-modules` 将 boot-graph 逻辑拆到 `src/boot-graph.ts`（`orderByModuleGraph` / `bootInjections`，`window.__ModuleLoader__.load` 注册约定不变）；UI 变化集中在侧边栏会话搜索改流式、`searchRetryMs` / `searchRetryMaxMs` 配置、输入区/草稿编辑器/队列等。`lib/client.js` 代码零改动。
+  - **包集合**：alpha.1 → rc.1 仅新增上述 5 个 `@deepseek-ai` 包与 `unicode-case-folding`，移除传递依赖 `acorn-walk`；`dsh-web-frontend` 仅重建产物。
+
+### 测试
+
+- 98 条断言（72 smoke + 19 client + 7 cordis）ALL PASS；clean install 解析 cordis 4.3.0 + dsh 0.4.0-rc.1，不需要 `--legacy-peer-deps`。
+- 隔离 web profile（default web template + tarball 安装）：门禁零跳过、含 `- id: fresh-start` 与 rc.1 新增的 `session-search-sqlite` / `input-trigger` / `client-commands` / `ui-cua` 行；启动日志 `[fresh-start] installed: /⁠fresh command registered`；client 组合脚本返回 200 且含 `dsh-fresh-start/client.js` 与 `RETRY_DELAYS_MS`；真实宿主 + 真实 Web UI：
+  - `/fresh`：`compacted (shadowed 7 surface nodes)`、44 chars 摘要、新会话创建（`parentSession` 指向旧会话、`agentPreset: "standard"`、`request/header` 与 `request/context` 为 `mock/mock-model` / `contextWindow: 100000`）、旧会话归档（`workspace.json` v3 `archivedSessionIds` 累积）、自动跳转；
+  - `/fresh minimal`：`compaction skipped (manual compaction could not produce a smaller summary)`、新会话 `agentPreset: "minimal"`、UI 显示极简模式、归档与自动跳转；
+  - `/fresh chat`：同一降级路径、新会话 `agentPreset: "chat"`、UI 显示聊天模式（rc.1 收紧后的 chat preset 仍可解析挂载）；
+  - 故障注入（mock 返回 500）：`summarization failed (500: ...); old session kept (not archived)`，未创建新会话、旧会话未归档，失败命令记录落盘；
+  - 冷启动重启后最新 seed 会话历史约 1.4 秒载入，显示聊天模式、`Mock Model`、摘要与失败命令记录。
+- OpenCode Go 真实模型 `opencode-go/deepseek-v4.1-flash`（独立 `DSH_HOME`，凭据复制自本机 `.dsh/.credentials.yaml`，未改动生产凭据）：首轮真实回复「已记住。」（6 秒）；`/fresh` 完成 `compacted (shadowed 5 surface nodes); summarized (55 chars); ... archived ...`；新会话 header `parentSession` 指向旧会话、`agentPreset: "standard"`、`request/context` 继承 `opencode-go/deepseek-v4.1-flash` / `contextWindow: 1000000`；Web UI 自动跳转并渲染真实摘要（`DeepSeek V4.1 Flash (OpenCode)`）。
+- 生产 profile 现状：已安装 `1.8.8`（`engines.dsh: ^0.4.0-alpha.1`，rc.1 门禁下不跳过），`dsh --profile web --dump-config` 含 `- id: fresh-start`；仍被跳过的第三方 bundle 为 `dsh-background-agents@0.10.3`、`dsh-rules-manager@1.7.0`、`dsh-checkpoint-rewind@0.6.45`；验证时 3080 上无运行中的 `dsh web` 进程。待发布后按流程拉回 1.8.9。
+
+### 文档
+
+- README/ARCHITECTURE/COMPATIBILITY/COMPACT_FIRST_SPEC 更新到 1.8.9 与 0.4.0-rc.1；新增 rc.1 逐包比对结论、alpha.2/alpha.3 指南清单、mock/真实模型端到端结果与排障条目。
+
 ## [1.8.8] - 2026-12-24
 
 适配 dsh `0.4.0-alpha.1`（大更新）。**宿主侧创建链路已按新契约改造**；client 代码零改动；声明、测试依赖与文档同步。
