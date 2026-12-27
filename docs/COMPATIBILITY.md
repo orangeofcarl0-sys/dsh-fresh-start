@@ -170,7 +170,7 @@ peer 的作用是让包管理器解析运行时依赖；门禁只看 `engines.ds
 lib/  cordis.patch.yml  locale/*.json  icon.svg  README.md  LICENSE  CHANGELOG.md
 ```
 
-`npm pack --dry-run` 当前实测为 10 个文件、约 42.5 kB 压缩包 / 123.7 kB 解压后。`tests/`、`docs/`、`node_modules/` 不会进入安装包。
+`npm pack --dry-run` 当前实测为 10 个文件、约 45.8 kB 压缩包 / 134.3 kB 解压后（1.8.9）。`tests/`、`docs/`、`node_modules/` 不会进入安装包。
 
 ## 5. 安装与发布机制
 
@@ -197,6 +197,15 @@ npm 账号启用 2FA 时，普通 token 发布会返回 403。需要使用带 by
 ### 5.4 安装即启用
 
 dsh 0.2.0 起，`dsh plugin add` 会自动把包加入 profile 的 `dsh.profile.bundles`。不需要手工编辑 profile 的 `cordis.patch.yml`；手工再挂一次会产生两个 `/fresh` 实例。
+
+### 5.5 发布通道（dist-tag）
+
+发布通道只按目标 dsh 版本线是 **rc** 还是 **alpha** 决定，与 dsh 自身的 npm dist-tag（`latest` / `next` / `alpha`）无关：
+
+- 目标 dsh 为 **rc** 版本（含 `0.4.0-rc.1`）→ 发布到 `latest`；
+- 目标 dsh 为 **alpha** 版本（如 `0.4.0-alpha.1`）→ 发布到 `dev`。
+
+例如：1.8.9（`0.4.0-rc.1`）发布到 `latest`，`dev` 保留给 alpha 线的 1.8.8；1.8.8（`0.4.0-alpha.1`）发布到 `dev`。
 
 ## 6. 升级检查清单（SOP）
 
