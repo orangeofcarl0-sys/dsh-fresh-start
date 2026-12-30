@@ -26,3 +26,5 @@ git rev-parse '729050f8a92bb7b6281ade33dcf2a6acc2134047^{tree}'
 ```
 
 [防护 PR #2](https://github.com/orangeofcarl0-sys/dsh-fresh-start/pull/2) 在修复后单独引入钩子及工作流，合入提交为 `5e7cbd1a28fe34695e221bdbf336e15839b118ca`。[首次主线审计](https://github.com/orangeofcarl0-sys/dsh-fresh-start/actions/runs/52735859732)通过后启用了[默认分支规则集](https://github.com/orangeofcarl0-sys/dsh-fresh-start/rules/30884264)。后续防护及审计文件会正常改变主线 Tree，不属于上述历史改写。
+
+[PR #3](https://github.com/orangeofcarl0-sys/dsh-fresh-start/pull/3) 首次触发时遇到公开仓库的默认事件限制。维护者为归因工作流单独配置了事件策略。对同一个 Head `8566c8773bc3b897b1b0237a35c631d779f77c1c`，无链接测试字段令[正文检查失败](https://github.com/orangeofcarl0-sys/dsh-fresh-start/actions/runs/52736992762)，合入被阻止。仅移除测试段落后，[相同 Head 通过](https://github.com/orangeofcarl0-sys/dsh-fresh-start/actions/runs/52737123316)。测试没有将异常署名提交至主线。

@@ -48,4 +48,12 @@ node scripts/repository/attribution-filter.mjs range "$(git rev-parse origin/mas
 4. 主线规则应要求经 PR 合入，候选与基准保持同步，仅接受 GitHub Actions 来源的 `commit-attribution`。仅允许 rebase 合并，避免可编辑的 squash 或 merge 消息重新引入尾注。GitHub 会为变基生成新 SHA，主线 push 再审计实际范围。若此前 SHA 全零，则审计整条历史。
 5. 管理员和可写入工作流、发布状态的凭据仍是信任边界。审阅对工作流及过滤器本身的改动，不向候选代码提供这些凭据。公开仓库改为私有前需调整匿名获取对象的步骤。
 
+### 在新仓库启用或排查
+
+公开仓库默认可能禁止 `pull_request_target`。若 Actions 显示 `Startup failure` 且没有生成状态，请先检查运行页的注释。仅在核实工作流没有执行候选代码后，在 Settings → Actions → Policies 中为 **`.github/workflows/commit-attribution.yml` 这一个路径** 配置事件白名单 `pull_request_target` 和 `push`。不要放开其他路径或扩大默认令牌权限。改工作流文件名时须同步更新策略。
+
+首次部署需先在默认分支落地受信任版本并验证 push 审计，再把 GitHub Actions 来源的状态设为必需。若只看到 `regressions` 通过，应继续排查 `inspect` 任务和 Head 上的 `commit-attribution`，不能据此放行。修复事件策略后重新编辑当前 PR 说明即可触发复查，无需创建空提交。
+
+参阅 [GitHub 的默认事件策略](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target)和[工作流执行策略](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution)。
+
 参考 [Claude Code 归因设置](https://code.claude.com/docs/en/settings-reference#attribution)、[Git 钩子](https://git-scm.com/docs/githooks)、[GitHub 目标分支事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target)和[分支规则](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)。
