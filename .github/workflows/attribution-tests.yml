@@ -1,0 +1,29 @@
+name: Attribution regressions
+
+# Candidate tests have no status-writing token. Only the separate, base-owned
+# pull_request_target workflow can publish the required commit-attribution status.
+on:
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node --test scripts/repository/attribution-filter.test.mjs
+      - name: Exercise the proposed policy on the PR and test merge
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/repository/attribution-filter.mjs range "$BASE" "$GITHUB_SHA"

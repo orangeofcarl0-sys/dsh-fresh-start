@@ -1,0 +1,4 @@
+.githooks/* text eol=lf
+.github/workflows/commit-attribution.yml text eol=lf
+scripts/repository/*.mjs text eol=lf
+repository-audit/*.tsv text eol=lf

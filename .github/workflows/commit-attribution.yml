@@ -1,0 +1,85 @@
+name: commit-attribution
+
+on:
+  pull_request_target:
+    branches: [master]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  push:
+    branches: [master]
+
+permissions: {}
+
+jobs:
+  inspect:
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.base.ref == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    # Serialize edits to one PR. A rerun also reads the live title and body.
+    concurrency: attribution-pr-${{ github.event.number }}
+    permissions:
+      pull-requests: read
+      statuses: write
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      NUMBER: ${{ github.event.number }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Mark this exact head pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" \
+            -f context=commit-attribution -f state=pending -f target_url="$RUN_URL"
+
+      # This is a public repository. Fetch anonymously. No checkout, submodules,
+      # artifacts, PR scripts, dependencies, or token in the inspection process.
+      - name: Read the policy from the base and inspect candidate Git objects
+        run: |
+          set -euo pipefail
+          git init --bare --quiet audit.git
+          cd audit.git
+          git -c fetch.fsckObjects=true fetch --no-tags --no-recurse-submodules \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$BASE" "refs/pull/$NUMBER/head:refs/audit/head"
+          test "$(git rev-parse refs/audit/head)" = "$HEAD_SHA"
+          git show "$BASE:scripts/repository/attribution-filter.mjs" > "$RUNNER_TEMP/policy.mjs"
+          node "$RUNNER_TEMP/policy.mjs" range "$BASE" "$HEAD_SHA"
+
+      - name: Read current PR metadata as data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" > "$RUNNER_TEMP/pr.json"
+          jq -e --arg base "$BASE" '.base.sha == $base and .state == "open"' "$RUNNER_TEMP/pr.json" > /dev/null
+
+      - name: Check PR title and body without writing to the PR
+        id: verdict
+        run: node "$RUNNER_TEMP/policy.mjs" pr "$RUNNER_TEMP/pr.json" "$HEAD_SHA"
+
+      - name: Publish a verdict only for the requested head
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ steps.verdict.outcome }}
+        run: |
+          state=failure
+          if [[ "$RESULT" == success ]]; then state=success; fi
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" \
+            -f context=commit-attribution -f state="$state" -f target_url="$RUN_URL"
+
+  audit:
+    if: github.event_name == 'push' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      BEFORE: ${{ github.event.before }}
+    steps:
+      - name: Audit the actual protected branch update, including branch creation
+        run: |
+          set -euo pipefail
+          git init --bare --quiet audit.git
+          cd audit.git
+          git -c fetch.fsckObjects=true fetch --no-tags --no-recurse-submodules \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git show "$GITHUB_SHA:scripts/repository/attribution-filter.mjs" > "$RUNNER_TEMP/policy.mjs"
+          node "$RUNNER_TEMP/policy.mjs" range "$BEFORE" "$GITHUB_SHA"
