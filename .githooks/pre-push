@@ -1,0 +1,2 @@
+#!/bin/sh
+exec node scripts/repository/attribution-filter.mjs pre-push
